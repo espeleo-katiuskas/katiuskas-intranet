@@ -332,8 +332,8 @@ When the catalogue of places runs as its own project (`cuevasysimas`, at its own
 own database) the intranet becomes its client. Add to `api.env`:
 
 ```sh
-# The API of the catalogue (not its public site), and the key the intranet vouches for its people with.
-CATALOGUE_URL=https://api.cuevasysimas.es
+# The catalogue's address (the intranet adds /api/v1), and the key it vouches for its people with.
+CATALOGUE_URL=https://cuevasysimas.es
 CATALOGUE_ISSUER=katiuskas-intranet
 CATALOGUE_PRIVATE_KEY=<base64 of the Ed25519 private key>
 ```
