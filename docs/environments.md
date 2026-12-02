@@ -98,7 +98,7 @@ that need it, testing first. For each one it:
    place) and restarts the API's unit;
 5. polls the health check until it answers, and if it does not, puts the previous binary back
    (migrations are forward-only and stay applied);
-6. records what it deployed and, if there is an `AFTER_DEPLOY` hook, runs it.
+6. records what it deployed.
 
 A failure in one environment does not stop the other: the run goes on with it and exits with an
 error at the end (so the unit shows as failed). A commit that fails is not tried again for 15
@@ -128,8 +128,6 @@ sudo chmod 0770 /var/lib/katiuskas-intranet-deploy/queue
 # unprivileged user (or the code it builds) can change. Install them again when these files change.
 sudo install -m 0755 scripts/deploy.sh scripts/copy-prod-to-testing.sh \
   /opt/katiuskas-intranet-deploy/
-sudo install -m 0755 deploy/systemd/after-production.sh.example \
-  /opt/katiuskas-intranet-deploy/after-production.sh
 
 # The settings, next to the scripts: copy the example and check REPO_URL, the directories and
 # the units. deploy.sh sources the file, so it and /opt/katiuskas-intranet-deploy are root's and the
@@ -158,7 +156,7 @@ intranet ALL=(root) NOPASSWD: /usr/bin/systemctl restart katiuskas-intranet-stab
 ```
 
 Before starting the timer, say what each environment is running now, so that the first run does
-not deploy it again (and, for production, run the copy of its data into testing):
+not deploy it again:
 
 ```sh
 run() {
@@ -283,11 +281,15 @@ What to protect on the repository's side, because it is now what decides what ru
 
 ## Testing's data is a copy of production's
 
-Every time production is deployed, production's data is copied into testing's database. The two
-databases are separate only because the schema can differ: a commit on `main` with migrations
-reaches testing before production. It is run by the `AFTER_DEPLOY` hook of the production update
-(see "Pull-based deployment"), and the script that does it is
-[`scripts/copy-prod-to-testing.sh`](../scripts/copy-prod-to-testing.sh): it empties testing's
+Every day, production's data is copied into testing's database. The two databases are separate
+only because the schema can differ: a commit on `main` with migrations reaches testing before
+production. The copy does not depend on any deployment: a timer
+([`katiuskas-intranet-copy-testing.timer`](../deploy/systemd/katiuskas-intranet-copy-testing.timer),
+05:30, after the nightly backup and the weekly load of the OpenStreetMap mirror) starts
+[`katiuskas-intranet-copy-testing.service`](../deploy/systemd/katiuskas-intranet-copy-testing.service),
+which runs [`scripts/copy-prod-to-testing.sh`](../scripts/copy-prod-to-testing.sh). That way
+testing's data is never more than a day old, however long production goes without a release, and a
+migration that reaches testing meets recent data. The script empties testing's
 database (the schemas `catalogue` and `public`), restores into it a full dump of production's (schema, data, sequence values and goose's
 version table) and applies with `goose` the migrations testing is ahead by. In addition, unless
 `--no-files` is given, it replaces the files in testing's `ACTIVITY_RESOURCES_ROOT`,
@@ -306,6 +308,29 @@ thing that uses `sudo`: the rest needs no privileges, but does need to be able t
 `api.env` files (the deployment guide leaves them with `chmod 600`, owned by `intranet`) and,
 for the files step, to be the owner of production's files (`intranet`) or root.
 
+**Setting it up** (once, on the club's host, as root, after the deployment and the failure alerts
+are installed: it uses the same sudoers rule, `deploy.sh`'s lock and `notify-failure@`). A host
+that ran the copy as a hook of the deployment also removes `AFTER_DEPLOY` from `deploy.env` and
+deletes `/opt/katiuskas-intranet-deploy/after-production.sh`:
+
+```sh
+sudo install -m 0755 scripts/copy-prod-to-testing.sh /opt/katiuskas-intranet-deploy/
+sudo install -m 0644 deploy/systemd/katiuskas-intranet-copy-testing.service \
+  deploy/systemd/katiuskas-intranet-copy-testing.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start katiuskas-intranet-copy-testing.service   # the first one, to see it work
+journalctl -u katiuskas-intranet-copy-testing
+sudo systemctl enable --now katiuskas-intranet-copy-testing.timer
+```
+
+The unit sets `LOCK_FILE` to the lock `deploy.sh` holds while it updates, and the script takes it
+(waiting up to `LOCK_WAIT` seconds, an hour by default) before touching anything, so the copy and a
+deployment never run at the same time: a deployment that starts during the copy says "another
+update is running" and is left to the next run of the 15-minute timer. A failed copy is told by
+Telegram like any other unit (see "Alerts when something fails"). To run one by hand, outside the
+timer, start the unit (`sudo systemctl start katiuskas-intranet-copy-testing.service`) rather than
+the script, which would need the same environment.
+
 It reads `DATABASE_URL`, `ACTIVITY_RESOURCES_ROOT`, `TRANSACTION_FILES_ROOT`, `LIBRARY_FILES_ROOT`
 and `PLACE_FILES_ROOT` from the two `api.env` files (without executing them) and needs `psql` and
 `pg_dump` (package `postgresql-client`, with a `pg_dump` at least as new as production's server) and
@@ -317,9 +342,9 @@ testing's role is not the owner of the `public` schema, or if production has a m
 testing's code does not know; and, if something fails once the unit is stopped, it leaves it
 stopped. Consequences of the copy:
 
-- **Whatever is done in testing is lost at the next production deployment.** Joinings,
-  edits, roles, Telegram links... Between two deployments testing diverges from production,
-  and the next copy overwrites it.
+- **Whatever is done in testing is lost at the next copy**, which is every day. Joinings,
+  edits, roles, Telegram links... Between two copies testing diverges from production, and the
+  next one overwrites it.
 - **Testing contains real personal data** of the members (DNI, email, phone, emergency
   contact...), and the same people have the same roles there as in production. Accessing
   testing is accessing real data.
@@ -445,9 +470,9 @@ that implies.
 
 ## Backups
 
-The backup that matters is production's: testing's database is filled with that same data on every
-production deployment, and the two shared directories (`ARCHIVE_ROOT`, `USER_FILES_ROOT`) only
-need to be backed up once. Production's backup holds the database and **every file the API creates
+The backup that matters is production's: testing's database is filled with that same data every
+day, and the two shared directories (`ARCHIVE_ROOT`, `USER_FILES_ROOT`) only need to be backed up
+once. Production's backup holds the database and **every file the API creates
 or reads**: those two and the ones it writes (`ACTIVITY_RESOURCES_ROOT`, `TRANSACTION_FILES_ROOT`,
 `LIBRARY_FILES_ROOT`, `PLACE_FILES_ROOT`).
 [`scripts/backup.sh`](../scripts/backup.sh) does it, every night, from a systemd timer
@@ -614,8 +639,8 @@ writes its errors and the sign-in notices to). Two mechanisms, for two kinds of 
   `OSM_MIRROR_MAX_AGE_DAYS` (14 by default, 0 turns it off): that is how a timer that stopped is
   noticed, once the mirror has been loaded once. Each API (testing's and production's) does it
   through its own bot, so there is nothing to install: it works as soon as Telegram is configured.
-- **A deployment, a backup, a run of the thumbnails or a load of the OpenStreetMap mirror that
-  fails**: those units name
+- **A deployment, a backup, a copy into testing, a run of the thumbnails or a load of the
+  OpenStreetMap mirror that fails**: those units name
   [`katiuskas-intranet-notify-failure@.service`](../deploy/systemd/katiuskas-intranet-notify-failure@.service)
   in `OnFailure=`, which runs [`scripts/notify-failure.sh`](../scripts/notify-failure.sh): it sends
   "⚠️ Ha fallado katiuskas-intranet-backup.service en <host>" with the last lines of that unit's
@@ -631,7 +656,7 @@ backup have to be installed again, since they now name it):
 sudo install -m 0755 scripts/notify-failure.sh /opt/katiuskas-intranet-deploy/
 sudo install -m 0644 deploy/systemd/katiuskas-intranet-notify-failure@.service \
   deploy/systemd/katiuskas-intranet-deploy.service deploy/systemd/katiuskas-intranet-backup.service \
-  /etc/systemd/system/
+  deploy/systemd/katiuskas-intranet-copy-testing.service /etc/systemd/system/
 sudo mkdir -p /var/lib/katiuskas-intranet-deploy/notified
 sudo chown intranet:intranet /var/lib/katiuskas-intranet-deploy/notified
 sudo systemctl daemon-reload

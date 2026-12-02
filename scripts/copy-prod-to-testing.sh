@@ -43,6 +43,10 @@
 #                    and started again at the end (required)
 #   GOOSE_BIN        default: <directory of the testing env file>/bin/goose
 #   MIGRATIONS_DIR   default: <directory of the testing env file>/db/migrations
+#   LOCK_FILE        lock that deploy.sh holds while it updates (its STATE_DIR/lock); when
+#                    set, the copy waits for it and holds it, so a deployment never swaps
+#                    testing's files or migrations under a copy, nor the other way round
+#   LOCK_WAIT        seconds to wait for LOCK_FILE (default: 3600)
 #   SYSTEMCTL        command used to stop and start the unit; it may carry
 #                    arguments, e.g. SYSTEMCTL="sudo systemctl" when running as
 #                    a user allowed to run that with sudo (default: systemctl)
@@ -73,6 +77,15 @@ read -r -a systemctl_cmd <<<"${SYSTEMCTL:-systemctl}"
 testing_dir=$(dirname "$testing_env")
 GOOSE_BIN=${GOOSE_BIN:-$testing_dir/bin/goose}
 MIGRATIONS_DIR=${MIGRATIONS_DIR:-$testing_dir/db/migrations}
+
+if [[ -n ${LOCK_FILE:-} ]]; then
+  command -v flock >/dev/null || die "flock not found"
+  exec 9>"$LOCK_FILE"
+  flock -n 9 || {
+    log "waiting for $LOCK_FILE (a deployment is running)"
+    flock -w "${LOCK_WAIT:-3600}" 9 || die "could not take $LOCK_FILE in ${LOCK_WAIT:-3600} seconds"
+  }
+fi
 
 for f in "$prod_env" "$testing_env"; do
   [[ -r $f ]] || die "cannot read $f"

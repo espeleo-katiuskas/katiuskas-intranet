@@ -115,9 +115,10 @@ Docker (`docs/deployment.md`).
 - Failures are told by Telegram: the API watches its own status (database, directories, disks:
   `adminstatus.Monitor`) and a failed deployment or backup runs `scripts/notify-failure.sh`
   (`docs/environments.md`, "Alerts when something fails").
-- Testing's database is a copy of production's, refreshed on every production deploy
-  (`scripts/copy-prod-to-testing.sh`, from `deploy.sh`'s `AFTER_DEPLOY` hook): it holds real
-  personal data and anything done there is overwritten.
+- Testing's database is a copy of production's, refreshed every day by a timer
+  (`scripts/copy-prod-to-testing.sh`, `katiuskas-intranet-copy-testing.timer`; it shares
+  `deploy.sh`'s lock, so it never runs during a deployment): it holds real personal data and
+  anything done there is overwritten.
 - Because the archive and the per-person files are shared, don't grant admin/board in testing (it
   would open every member's personal documents). Memoria and transaction files can be uploaded and
   deleted there: testing has its own directories, hard-linked from production's at each copy.

@@ -1,0 +1,13 @@
+# Refreshes testing's data from production's every day (katiuskas-intranet-copy-testing.service),
+# after the nightly backup (03:30) and the weekly load of the OpenStreetMap mirror (Sundays
+# 04:30). Persistent: if the host was off at that time, it runs when it starts.
+[Unit]
+Description=Katiuskas intranet: daily copy of production's data into testing
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

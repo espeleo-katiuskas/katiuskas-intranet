@@ -75,11 +75,6 @@
 #   REQUIRE_ON_MAIN 1 (default) refuses a production tag whose commit is not in the
 #                   history of main; 0 allows it
 #   RETRY_AFTER     seconds before a commit that failed is tried again (default: 900)
-#   AFTER_DEPLOY    executable called after each successful update as
-#                   `$AFTER_DEPLOY <environment> <commit> <ref>`, for example to
-#                   refresh testing's data after a production deployment
-#                   (docs/environments.md). If it fails the update stays recorded
-#                   and the run exits with an error.
 #
 # Needs git, Go, flock and, for the health checks, curl on PATH.
 set -euo pipefail
@@ -376,8 +371,7 @@ else
 fi
 
 # ---- update, testing first --------------------------------------------------
-# Testing first, so that if production's update refreshes testing's data from
-# production's (AFTER_DEPLOY), testing's code and migrations are already the new ones.
+# Testing first, so that a migration meets testing's data before production's.
 status=0
 for e in "${pending[@]}"; do
   # Each environment in a subshell with errexit on, whose failure is recorded and
@@ -395,13 +389,6 @@ for e in "${pending[@]}"; do
     echo "error: updating $e failed" >&2
     status=1
     continue
-  fi
-  if [[ -n ${AFTER_DEPLOY:-} ]]; then
-    log "running $AFTER_DEPLOY"
-    "$AFTER_DEPLOY" "$e" "${target_sha[$e]}" "${target_ref[$e]}" || {
-      echo "error: $AFTER_DEPLOY failed (the update of $e is done)" >&2
-      status=1
-    }
   fi
 done
 exit "$status"
