@@ -333,6 +333,8 @@ Every file name in `web/` is kebab-case, scripts included (`js/library-item.js`,
   `showFeedback` is the sticky success banner. There is no `#error` element. What a user sees must
   be Spanish: the API's messages are English, so `apiFetch` swaps them for the Spanish text of the
   error `code` in `js/error-texts.js` — **a new error code needs its entry there**.
+- Testing and a local stack are marked in the topbar (badge, red band, `[Pruebas]` in the title) and
+  on the login page, from the host name alone (`js/environment.js`); production shows nothing.
 - `js/api.js` keeps the token in `localStorage` (`token`), `apiFetch` puts the API's error `code` on
   the thrown `Error`, and the page's independent requests go out together, drawing waiting on a
   `ready` promise only where needed.

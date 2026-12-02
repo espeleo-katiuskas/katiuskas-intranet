@@ -23,6 +23,7 @@ import {
   apiFetchForm,
   showFeedback,
 } from './api.js';
+import { markEnvironmentInTitle } from './environment.js';
 import { initOffline } from './offline.js';
 import { initPickerSearch } from './picker-search.js';
 import { initStackedTables } from './stacked-tables.js';
@@ -134,6 +135,7 @@ const TOPBAR_HTML = `
     <button id="sidebar-toggle" type="button" class="sidebar-toggle" aria-label="Menú" aria-expanded="false" aria-controls="sidebar">☰</button>
     <img src="/images/logo-katiuskas.png" alt="" class="topbar-logo">
     <h1>Club de Espeleología Katiuskas — Intranet</h1>
+    <span id="env-badge" class="env-badge" role="note" hidden></span>
   </div>
   <div class="topbar-user">
     <span>Hola, <strong id="topbar-user-name">…</strong></span>
@@ -151,6 +153,15 @@ function renderShell() {
     `<div class="sidebar-header"><img src="/images/logo-katiuskas.png" alt="Club de Espeleología Katiuskas" class="sidebar-logo"><button type="button" id="sidebar-close" class="sidebar-close" aria-label="Cerrar menú">&times;</button></div>` +
     `<nav class="sidebar-nav" id="sidebar-nav">${NAV_ITEMS.map((item) => renderNavLink(item, activePath)).join('')}</nav>`;
   document.getElementById('topbar').innerHTML = TOPBAR_HTML;
+  // Anywhere but production says so, in the bar and in the tab's title.
+  const environment = markEnvironmentInTitle();
+  if (environment) {
+    const badge = document.getElementById('env-badge');
+    badge.textContent = environment;
+    badge.title = `Esto es el entorno de ${environment.toLowerCase()}, no la intranet real`;
+    badge.hidden = false;
+    document.getElementById('topbar').classList.add('topbar-not-production');
+  }
 }
 
 // What the menu offers with no connection: only the pages that work then (the home page, the

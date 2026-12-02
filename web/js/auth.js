@@ -1,4 +1,5 @@
 import { goAfterLogin, setToken } from './api.js';
+import { markEnvironmentInTitle } from './environment.js';
 import { errorText } from './error-texts.js';
 import { initPickerSearch } from './picker-search.js';
 
@@ -9,6 +10,14 @@ const API_BASE = '/api/v1';
 // and the page says so, before anybody signs in. The page is the same on every other address.
 if (window.location.hostname.toLowerCase().split('.')[0] === 'local') {
   document.getElementById('local-notice').hidden = false;
+}
+
+// Testing and a local stack look just like the real intranet: say so before anybody signs in.
+const environment = markEnvironmentInTitle();
+if (environment) {
+  const notice = document.getElementById('env-notice');
+  notice.querySelector('strong').textContent = `Entorno de ${environment.toLowerCase()}`;
+  notice.hidden = false;
 }
 
 // The last addresses that signed in on this browser, so that the field offers them instead of having to

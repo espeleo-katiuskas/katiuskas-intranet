@@ -12,6 +12,12 @@
 </head>
 <body>
 <main>
+  <!-- Only off production (testing, a local stack), see js/environment.js. -->
+  <div id="env-notice" class="local-notice env-notice" role="note" hidden>
+    <strong></strong>
+    <p>No es la intranet real: lo que hagas aquí no cuenta.</p>
+  </div>
+
   <!-- Only on a "local." address (the club's shared tablet), see js/auth.js. -->
   <div id="local-notice" class="local-notice" role="note" hidden>
     <strong>Sesión local</strong>

@@ -267,6 +267,23 @@ body {
   cursor: pointer;
 }
 
+/* Marks anything but production (js/environment.js): a badge by the title and a band under the bar. */
+.env-badge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.topbar-not-production {
+  border-bottom: 4px solid var(--danger);
+}
+
 .topbar-logo {
   height: 36px;
   width: auto;
@@ -845,6 +862,16 @@ form.form-panel {
 
 .local-notice p {
   margin: 0;
+}
+
+/* The same box in the red of the badge, for testing and a local stack (js/environment.js). */
+.env-notice {
+  border-color: var(--danger);
+  background: #f9e9e7;
+}
+
+.env-notice strong {
+  color: var(--danger);
 }
 
 /* 404.html's plain panel for somebody with no session: the same box as the

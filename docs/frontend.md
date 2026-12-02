@@ -65,6 +65,13 @@ near-identical lines re-typed at the top of every `<page>.js`):
   first, and says that with no connection there is no way back in);
 - it returns the signed-in user same as `currentUser()` would.
 
+Testing and a local stack look exactly like production, so anything but production is marked
+(`js/environment.js`, decided from the address alone, with nothing to configure on the server): a
+host with `testing` as one of its labels is "Pruebas" and `localhost` or an IP address is "Local".
+The topbar gets a red badge next to the title and a red band under it, the title of the tab starts
+with `[Pruebas]`, and the sign-in page shows a notice above the form. Production, and any other
+address, shows nothing.
+
 `.topbar-user` (the greeting and the two buttons) wraps and may shrink to the width of the bar, so a
 very long name goes onto more lines instead of making the whole page wider than a phone screen.
 
