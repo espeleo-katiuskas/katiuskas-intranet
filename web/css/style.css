@@ -284,6 +284,19 @@ body {
   border-bottom: 4px solid var(--danger);
 }
 
+/* On a very narrow phone the badge does not fit beside the title: the title may shrink down to a few
+   words and the badge goes on a line of its own under the logo instead of running off the screen. */
+@media (max-width: 380px) {
+  .topbar-not-production .topbar-brand {
+    flex-wrap: wrap;
+  }
+
+  .topbar-not-production .topbar-brand h1 {
+    flex: 1 1 0;
+    min-width: 9em;
+  }
+}
+
 .topbar-logo {
   height: 36px;
   width: auto;
