@@ -111,7 +111,13 @@ the catalogue's API, the assertion and the forwarding.
    the points that the new repository's `docs/roadmap.md` lists.
 3. **The cutover, once**: the edition of places is frozen for a short time, the data and the files
    are copied, the intranet starts forwarding, and the schema `catalogue` is dropped from its
-   database. There are never two sources of truth.
+   database. There are never two sources of truth. Two things come with it that the catalogue
+   already has (its own `docs/roadmap.md`, "The cutover from the intranet", says how to load the
+   data): its issuer is registered as **trusted** (`issuer register -trusted`), and the audiences
+   of a place are `private`, `registered` and `public` (the intranet's `club` is still read), with
+   who edits it. The dialog of the visibility of a place (`web/js/place-visibility.js`) has to offer
+   them when the intranet starts forwarding, and not before: until then the intranet's own backend
+   only knows `club` and `public`.
 
 ## The line, in a test
 
