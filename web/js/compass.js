@@ -5,6 +5,7 @@ import {
   deviceHeading,
   distanceM,
   formatDistance,
+  formatDuration,
 } from './bearing.js';
 import { formatDecimal } from './coordinates.js';
 import { initPage } from './layout.js';
@@ -27,6 +28,7 @@ const panel = document.getElementById('compass-panel');
 const distanceLine = document.getElementById('compass-distance');
 const directionLine = document.getElementById('compass-direction');
 const sourceLine = document.getElementById('compass-source');
+const paceLine = document.getElementById('compass-pace');
 const accuracyLine = document.getElementById('compass-accuracy');
 const enableButton = document.getElementById('compass-enable');
 const northMark = document.getElementById('compass-north-mark');
@@ -52,6 +54,11 @@ const LETTER_RADIUS = 52;
 // How long without a reading of the compass before the button that asks for it is shown.
 const COMPASS_ASK_AFTER_MS = 1500;
 
+// The speed of approach is taken from the first position of the page to the current one, and is not told
+// before this much time and progress: sooner, the error of the GPS is as big as what has been walked.
+const PACE_MIN_SECONDS = 20;
+const PACE_MIN_PROGRESS_M = 10;
+
 const GEOLOCATION_ERRORS = {
   1: 'No se ha dado permiso para usar la ubicación. Actívalo en los ajustes del navegador y vuelve a abrir esta página.',
   2: 'No se ha podido saber dónde estás.',
@@ -76,6 +83,7 @@ const state = {
   compassAt: 0,
   gps: null, // The last direction of movement that the GPS gave, and when.
   gpsAt: 0,
+  start: null, // { distance, at }: how far the point was at the first position, and when it came.
 };
 
 // The way the phone points, and where that comes from: the compass, else the movement, else nobody knows.
@@ -119,6 +127,7 @@ function render() {
   directionLine.textContent =
     `${name ? `${name}: ` : ''}${arrived ? 'ya estás aquí, o muy cerca; ' : ''}` +
     `está al ${cardinal(bearing)} (${Math.round(bearing)}°).`;
+  paceLine.textContent = arrived ? '' : paceText(distance, performance.now());
   sourceLine.textContent = SOURCE_TEXT[source];
   accuracyLine.textContent = `Precisión del GPS: unos ${Math.round(accuracy)} m.`;
 }
@@ -127,8 +136,32 @@ function schedule() {
   if (!frame) frame = requestAnimationFrame(render);
 }
 
+// How the person approaches the point since the page was opened, in words: the average speed at which the
+// distance has shrunk and, at that pace, how long is left. Straight lines, so a path that winds takes more.
+function paceText(distance, now) {
+  const seconds = (now - state.start.at) / 1000;
+  const progress = state.start.distance - distance;
+  if (seconds < PACE_MIN_SECONDS) return 'Calculando a qué velocidad te acercas…';
+  if (progress < PACE_MIN_PROGRESS_M) {
+    return progress > -PACE_MIN_PROGRESS_M
+      ? 'Casi no te has acercado desde que abriste esta página.'
+      : 'Te estás alejando del destino.';
+  }
+  const speed = progress / seconds; // m/s
+  return (
+    `Te acercas a ${(speed * 3.6).toFixed(1).replace('.', ',')} km/h de media desde que abriste ` +
+    `esta página; a ese ritmo llegarás en unos ${formatDuration(distance / speed)}.`
+  );
+}
+
 function onPosition({ coords }) {
   state.position = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
+  if (!state.start) {
+    state.start = {
+      distance: distanceM(coords.latitude, coords.longitude, target.lat, target.lon),
+      at: performance.now(),
+    };
+  }
   if (Number.isFinite(coords.heading) && (coords.speed ?? 0) > MIN_MOVING_SPEED) {
     state.gps = coords.heading;
     state.gpsAt = performance.now();

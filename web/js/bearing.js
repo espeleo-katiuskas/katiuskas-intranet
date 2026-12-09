@@ -47,6 +47,16 @@ export function deviceHeading(alpha, beta, gamma) {
   return (heading / RAD) % 360;
 }
 
+// A time as people say it: "40 s" below a minute, "12 min", "1 h 05 min" and, beyond a day, "más de un día".
+export function formatDuration(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return 'más de un día';
+  return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 
 // The nearest of the eight points of the compass, in Spanish ("SO" is southwest).

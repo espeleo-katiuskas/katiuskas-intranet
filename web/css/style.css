@@ -2771,6 +2771,11 @@ html.map-is-expanded {
   font-weight: 600;
 }
 
+.compass-pace {
+  margin: 0;
+  max-width: 34rem;
+}
+
 .compass-legend {
   display: flex;
   flex-wrap: wrap;

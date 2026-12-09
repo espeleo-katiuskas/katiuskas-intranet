@@ -695,11 +695,23 @@ The page watches the GPS (`watchPosition`, high accuracy) and shows:
   the destination (a dot at the end of a line from the centre).
 - A line that says in words where the destination is ("al NE (42°)") and, within 15 metres or what
   the GPS cannot tell, that the person is there.
+- How fast the person approaches and when they would arrive at that pace (see below).
 - Which of the two sources of direction is in use, and how precise the GPS is.
 
 The title is smaller than the others, the coordinates of the destination go at the end and the
 circle is half the height of the screen at most (`46vh`), so that the distance, the circle and where
 the point is all fit on the first screen of a phone.
+
+#### Speed of approach and time left
+
+The first position the page gets is kept with its time. The speed is the distance the point has come
+closer since then (a straight line, current distance against the first one) over the time elapsed,
+shown in km/h, and the time left is the current distance over that speed (`formatDuration`). Until
+20 s have passed and 10 m have been gained, the GPS error is as big as what has been walked, so the
+page says it is calculating, that there is almost no progress, or that the person is moving away,
+and gives no estimate. Nothing is shown once the person has arrived. A person who stopped for a
+while sees the average fall, which is the point of an average; a winding path takes longer than
+the estimate, since it is measured in a straight line.
 
 #### Where the direction comes from
 
