@@ -458,6 +458,12 @@ With no position, because it is not there, was refused or does not arrive in 15 
 it was and the column is not drawn. It works with no connection, since it needs only the GPS and
 the coordinates of the list.
 
+The map of the same page starts on the person: with a position, it opens at zoom 12 centred on
+them (`centreOnPosition`) instead of fitted to every place. The position may arrive after the map
+is drawn (the browser asks first): then the map goes to the person only if nobody has touched it
+(`viewSettled`: they moved or zoomed it, or filtered the places, whose view follows the filter).
+A link to a place (`?lugar=`) or to a system (`?sistema=`) keeps its own view.
+
 #### Search and filters
 
 The table has a search that looks in the name, the other names, the type, the state and where it is
@@ -1038,6 +1044,17 @@ tiles ask for light use, which is a club's.
 
 The list of base layers (the button with the stack of squares) closes when one is chosen, since on a
 touch screen nothing else would close it but a click on the map.
+
+#### The person on the map
+
+`createMap` puts the person on every map (the list, the page of a place and that of a system) when
+the browser says where they are: a blue dot with a white edge (`.user-position`, unlike the round
+markers of the places) and, if the position is exact to less than 2 km, the circle of what it may
+be off by. Neither takes clicks. `userPosition()` asks the browser once per page, whoever wants
+to know, and answers `null` with no geolocation API, no secure context, no permission or no
+signal, and then the map is as before. The dot is not followed: it is where the person was when
+the page opened. The map of a place is still fitted to the place, so a person who is far from it
+does not see the dot until they pan.
 
 #### Places on the map
 

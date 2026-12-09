@@ -2452,6 +2452,17 @@ dialog.modal .area-results {
   min-height: 0;
 }
 
+/* Where the person is: a blue dot with a white edge and a soft halo. */
+.user-position {
+  box-sizing: border-box;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1a73e8;
+  box-shadow:
+    0 0 0 2px rgba(26, 115, 232, 0.35),
+    0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
 /* A map that takes the whole window of the browser (not the screen: no Fullscreen API), over the sidebar
    and the top bar, which are below this z-index; the page under it does not scroll meanwhile. */
 .places-map.map-expanded {

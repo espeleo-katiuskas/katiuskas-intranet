@@ -9,7 +9,14 @@ import {
 } from './api.js';
 import { initAreasManager } from './areas-manager.js';
 import { distanceM, formatDistance } from './bearing.js';
-import { bindPlaceInfo, createMap, mapLegend, offerOnMapClick, placeMarker } from './map-common.js';
+import {
+  bindPlaceInfo,
+  createMap,
+  mapLegend,
+  offerOnMapClick,
+  placeMarker,
+  userPosition,
+} from './map-common.js';
 import { initPage } from './layout.js';
 import { createOsmLayer } from './osm-layer.js';
 import { initModal, openModal } from './modal.js';
@@ -192,7 +199,20 @@ async function startMap() {
   return mapStarting;
 }
 
-async function renderMap(shown) {
+// How close the map is brought to the person when it is centred on them (a few kilometres across).
+const POSITION_ZOOM = 12;
+
+// Whether the view of the map is already somebody's choice: the person moved or zoomed it, or filtered the
+// places (the view follows what is shown). Once it is, the position of the person, which may arrive late (the
+// browser asks them first), does not take the map away from where they put it.
+let viewSettled = false;
+
+function centreOnPosition(map) {
+  map.setView([position.lat, position.lon], POSITION_ZOOM, { animate: false });
+}
+
+// `keepView` redraws the markers and leaves the view as it is.
+async function renderMap(shown, keepView = false) {
   const note = document.getElementById('map-note');
   let state;
   try {
@@ -214,12 +234,25 @@ async function renderMap(shown) {
   note.textContent = allPlaces.length
     ? `${shown.length} de ${allPlaces.length} lugares en el mapa.`
     : 'Todavía no hay ningún lugar.';
-  const target = !focused && focusId ? markers.get(focusId) : null;
+  if (keepView) return;
+  const firstView = !focused;
+  const target = firstView && focusId ? markers.get(focusId) : null;
   focused = true;
+  if (!firstView) viewSettled = true; // A filter changed what is shown, and the view follows it.
+  if (firstView) {
+    // Anything the person did to the map is theirs, which a position that comes late does not undo.
+    const container = map.getContainer();
+    for (const type of ['pointerdown', 'wheel', 'keydown']) {
+      container.addEventListener(type, () => (viewSettled = true), { once: true, passive: true });
+    }
+  }
   if (target) {
     // Close enough for it not to be inside a group; the group draws its markers once the view moved.
     map.once('moveend', () => target.openPopup());
     map.setView(target.getLatLng(), 16, { animate: false });
+  } else if (firstView && position && !focusSystem) {
+    // The map starts where the person is, if the browser says so.
+    centreOnPosition(map);
   } else if (shown.length) {
     // From the page of a system the view starts on its cavities; otherwise, on everything shown.
     const ofSystem =
@@ -271,7 +304,7 @@ function syncFilters() {
   if (!showState) stateFilter.value = '';
 }
 
-function renderPlaces() {
+function renderPlaces(options = {}) {
   const words = normalizeForSearch(searchInput.value).split(/\s+/).filter(Boolean);
   const shown = allPlaces.filter(
     (place) =>
@@ -286,7 +319,7 @@ function renderPlaces() {
     : `<tr><td colspan="7">${allPlaces.length ? 'Ningún lugar coincide con la búsqueda.' : 'Todavía no hay ningún lugar.'}</td></tr>`;
   countLine.hidden = allPlaces.length === 0;
   countLine.textContent = `${shown.length} de ${allPlaces.length} lugares`;
-  if (mapView) renderMap(shown);
+  if (mapView) renderMap(shown, options.keepView === true);
 }
 
 // The options of a filter, keeping what was chosen if it is still there.
@@ -506,17 +539,16 @@ renderPending();
 locate();
 
 // Asks the browser where the person is, once (it is the browser that asks the person, and remembers the
-// answer). With a position the list gets its column "Distancia" and can be ordered by it; with none
-// (no permission, no signal of the GPS, no secure context) the list is as it was.
-function locate() {
-  if (!navigator.geolocation || !window.isSecureContext) return;
-  navigator.geolocation.getCurrentPosition(
-    ({ coords }) => {
-      position = { lat: coords.latitude, lon: coords.longitude };
-      document.getElementById('distance-head').hidden = false;
-      renderPlaces();
-    },
-    () => {},
-    { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
-  );
+// answer). With a position the list gets its column "Distancia" and can be ordered by it, and the map
+// starts on them; with none (no permission, no signal of the GPS, no secure context) it is as it was.
+async function locate() {
+  const here = await userPosition();
+  if (!here) return;
+  position = { lat: here.lat, lon: here.lon };
+  document.getElementById('distance-head').hidden = false;
+  // The markers do not move, and neither does the view the person chose; one nobody has touched yet goes to
+  // where they are (unless a page asked for a place or a system).
+  renderPlaces({ keepView: true });
+  if (mapState && focused && !viewSettled && !focusId && !focusSystem)
+    centreOnPosition(mapState.map);
 }

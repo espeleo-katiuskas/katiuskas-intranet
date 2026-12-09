@@ -112,9 +112,56 @@ const STATE_COLORS = {
   closed: '#a1453d',
 };
 
-// A map in the element, with the layers (the one chosen last time is the one shown), the scale and
-// Spain in view until something is fitted, and the box to search a place by name if `search` is set
-// (only the map of the list has it). Gives Leaflet's `L`, the map and its control of layers.
+let positionAsked = null;
+
+// Where the person is, as {lat, lon, accuracy} (accuracy in metres), or null if the browser cannot say or the
+// person does not let it (no geolocation API, no secure context, no permission, no signal). It asks the
+// browser once per page, however many maps and lists want to know: the browser is the one that asks the
+// person, and remembers the answer.
+function userPosition() {
+  positionAsked ??= new Promise((resolve) => {
+    if (!navigator.geolocation || !window.isSecureContext) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) =>
+        resolve({ lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
+    );
+  });
+  return positionAsked;
+}
+
+// Puts the person on the map, if the browser says where they are: a blue dot with a white edge, unlike the
+// round markers of the places, and the circle of what the position may be off by when that is small enough
+// to mean something. Neither takes clicks, so a click on them is a click on the map.
+async function showUserPosition(L, map) {
+  const position = await userPosition();
+  if (!position) return;
+  const here = [position.lat, position.lon];
+  if (position.accuracy < 2000) {
+    L.circle(here, {
+      radius: position.accuracy,
+      interactive: false,
+      weight: 1,
+      color: '#1a73e8',
+      fillColor: '#1a73e8',
+      fillOpacity: 0.12,
+    }).addTo(map);
+  }
+  L.marker(here, {
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1000,
+    icon: L.divIcon({ className: 'user-position', iconSize: [18, 18], iconAnchor: [9, 9] }),
+  }).addTo(map);
+}
+
+// A map in the element, with the layers (the one chosen last time is the one shown), the scale, the
+// position of the person if the browser says it, and Spain in view until something is fitted, and the box to
+// search a place by name if `search` is set (only the map of the list has it). Gives Leaflet's `L`, the map and its control of layers.
 async function createMap(element, { search = false } = {}) {
   const L = await loadLeaflet();
   const map = L.map(element, { maxZoom: 19, worldCopyJump: true }).setView([40.2, -3.7], 6);
@@ -138,6 +185,7 @@ async function createMap(element, { search = false } = {}) {
   L.control.scale({ imperial: false }).addTo(map);
   addExpandButton(L, map, element);
   if (search) addSearchControl(L, map);
+  showUserPosition(L, map);
   map.on('baselayerchange', (event) => {
     // On a touch screen nothing makes the list of layers go away once one is chosen (it closes when the
     // pointer leaves, and a finger does not): choosing is closing it.
@@ -516,4 +564,5 @@ export {
   pointMarker,
   placePopup,
   STATE_COLORS,
+  userPosition,
 };
