@@ -590,12 +590,16 @@ The table `osm_elements` is a local copy of the elements of OpenStreetMap that m
 API, as `/opt/katiuskas-intranet-stable/bin/osmsync`) fills it from the extracts that Geofabrik
 publishes, and a systemd timer
 ([`katiuskas-intranet-osm-sync.timer`](../deploy/systemd/katiuskas-intranet-osm-sync.timer)) runs it
-once a week. The extracts are 1.5 GB (Spain) and 60 MB (the Canary Islands) and are only downloaded
-if they changed; a run takes about a minute where the machine has a few cores (the municipalities of
-the elements are worked out from the boundaries of the same extract), and one with nothing new costs
-one request per extract. A broken download leaves the old file, and a load that finds far fewer
-elements than the source had is refused and told by Telegram, so the mirror is not emptied by
-mistake.
+once a week. A download that fails for the network or a busy server is tried again by `osmsync`
+itself, four attempts a minute, five and fifteen minutes apart; one that is refused (a 4xx) or a
+disk that cannot be written is not. A run that still fails is started again by systemd six hours
+later (`Restart=on-failure`), twice at most; if the third also fails the unit stays failed and is
+told by Telegram, and the next weekly run goes on as usual. The extracts are 1.5 GB (Spain) and 60
+MB (the Canary Islands) and are only downloaded if they changed; a run takes about a minute where
+the machine has a few cores (the municipalities of the elements are worked out from the boundaries
+of the same extract), and one with nothing new costs one request per extract. A broken download
+leaves the old file, and a load that finds far fewer elements than the source had is refused and
+told by Telegram, so the mirror is not emptied by mistake.
 
 It is installed once, for production: testing's database is a copy of production's, so it gets the
 mirror with each copy. It needs the `osmium` tool (a package), the network and the database, so it

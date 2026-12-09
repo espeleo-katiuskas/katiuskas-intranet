@@ -16,6 +16,12 @@ Wants=network-online.target
 # A failed run is told by Telegram (katiuskas-intranet-notify-failure@.service), once in a while if
 # it keeps failing (a download that cannot be had, a missing tool).
 OnFailure=katiuskas-intranet-notify-failure@%n.service
+# A run that fails (the network down for longer than osmsync's own retries) is started again six hours later,
+# twice at most; after that the unit stays failed and is told. Nothing is told in between, and the next
+# weekly run goes on as usual. A restart downloads only what changed since, so it costs nothing if the
+# failure was before the download.
+StartLimitIntervalSec=2d
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
@@ -27,6 +33,8 @@ ExecStart=/opt/katiuskas-intranet-stable/bin/osmsync
 ExecStartPost=-/bin/rm -f /var/lib/katiuskas-intranet-deploy/notified/%n
 StateDirectory=katiuskas-intranet-osm
 TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=6h
 # A background job: do not get in the way of the API.
 Nice=10
 IOSchedulingClass=idle

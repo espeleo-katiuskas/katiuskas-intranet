@@ -2399,7 +2399,11 @@ Melilla, and `africa/canary-islands`; `-source name=url|file` replaces them):
 1. `Download` asks for the extract with `If-Modified-Since`, so one that did not change costs one
    request; it is written beside the old file and swapped in whole, with the server's date, so a
    download that breaks leaves the old one. The client says `intranet-osm-mirror/1.0` and nothing
-   else.
+   else. `DownloadWithRetry` (what `osmsync` calls) tries it again when it fails for what may pass:
+   the network (a connection that does not open or breaks, a file that arrives short) and a busy
+   server (408, 429, 5xx), four attempts in all with waits of a minute, five and fifteen
+   (`DefaultRetry`); a refusal, a name that is not there or a disk that cannot be written fails
+   at once, and so does the end of the context.
 2. `Osmium.Timestamp` reads the date of the data (the replication timestamp of the header). If it is
    not newer than the one of the last successful run of that source in `osm_sync_runs`, the load
    ends (`ErrUpToDate`), unless `-force`.

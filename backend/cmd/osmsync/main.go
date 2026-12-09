@@ -103,7 +103,11 @@ func main() {
 func run(ctx context.Context, syncer *osmmirror.Syncer, client *http.Client, src osmmirror.Source, cacheDir string, force bool) error {
 	file := src.File
 	if file == "" {
-		path, fresh, err := osmmirror.Download(ctx, client, src.URL, cacheDir, src.Name+".osm.pbf")
+		retry := osmmirror.DefaultRetry
+		retry.OnRetry = func(attempt int, wait time.Duration, err error) {
+			slog.Warn("download failed, trying again", "source", src.Name, "attempt", attempt, "wait", wait, "error", err)
+		}
+		path, fresh, err := osmmirror.DownloadWithRetry(ctx, client, src.URL, cacheDir, src.Name+".osm.pbf", retry)
 		if err != nil {
 			return err
 		}
