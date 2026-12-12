@@ -25,7 +25,7 @@ func newTestServiceForActivity(t *testing.T) (svc *activityresources.Service, st
 	}
 	activityID = testutil.InsertActivity(t, tx)
 	author := testutil.InsertUser(t, tx, "")
-	return activityresources.NewService(repo, storage), storage, activityID, author.ID
+	return activityresources.NewService(repo, storage, tableLookup{tx}), storage, activityID, author.ID
 }
 
 func TestServiceCreateFileSavesBothRowAndBytes(t *testing.T) {

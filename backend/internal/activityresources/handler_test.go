@@ -127,7 +127,7 @@ func newTestServerTx(t *testing.T) (*http.ServeMux, testutil.FakeResolver, int64
 		admin:       testutil.InsertUser(t, tx, ""),
 	}
 	activityID := testutil.InsertActivity(t, tx)
-	service := activityresources.NewService(repo, storage)
+	service := activityresources.NewService(repo, storage, tableLookup{tx})
 	authenticator, resolver := testutil.NewTestAuthenticator()
 
 	stubAct := stubActivities{
@@ -163,7 +163,7 @@ func newTestServerWithNotifier(t *testing.T) (*http.ServeMux, testutil.FakeResol
 		admin:       testutil.InsertUser(t, tx, ""),
 	}
 	activityID := testutil.InsertActivity(t, tx)
-	service := activityresources.NewService(repo, storage)
+	service := activityresources.NewService(repo, storage, tableLookup{tx})
 	authenticator, resolver := testutil.NewTestAuthenticator()
 
 	stubAct := stubActivities{

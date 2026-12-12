@@ -38,14 +38,13 @@ const foreignKeyViolationCode = "23503"
 // author's login is joined in rather than resolved one at a time.
 const resourceSelect = `
 	ar.id, ar.activity_id, ar.type, ar.author_id, au.login, ar.title, ar.description,
-	ar.file_name, ar.file_size, ar.content_type, ar.place_id, pl.name, ar.position, ar.created_at
+	ar.file_name, ar.file_size, ar.content_type, ar.place_id, ar.position, ar.created_at
 	FROM activity_resources ar
-	JOIN users au ON au.id = ar.author_id
-	LEFT JOIN catalogue.places pl ON pl.id = ar.place_id`
+	JOIN users au ON au.id = ar.author_id`
 
 func scanResource(row interface{ Scan(dest ...any) error }, res *Resource) error {
 	return row.Scan(&res.ID, &res.ActivityID, &res.Type, &res.AuthorID, &res.AuthorLogin, &res.Title,
-		&res.Description, &res.FileName, &res.FileSize, &res.ContentType, &res.PlaceID, &res.PlaceName,
+		&res.Description, &res.FileName, &res.FileSize, &res.ContentType, &res.PlaceID,
 		&res.Position, &res.CreatedAt)
 }
 
@@ -86,12 +85,6 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (Resource, erro
 	}
 	if err != nil {
 		return Resource{}, err
-	}
-	// The name of the place is not in what the insert gives back.
-	if res.PlaceID != nil {
-		if err := tx.QueryRow(ctx, `SELECT name FROM catalogue.places WHERE id = $1`, *res.PlaceID).Scan(&res.PlaceName); err != nil {
-			return Resource{}, err
-		}
 	}
 	return res, tx.Commit(ctx)
 }

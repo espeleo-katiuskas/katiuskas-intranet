@@ -628,7 +628,10 @@ A file is created once and never modified afterward.
 
 An entry may be about one place (`place_id`, optional, in the multipart form of the `POST` and in
 the body of the `PATCH`, where `null` takes it off and leaving it out keeps it); the answer says
-its name too (`place_name`, joined from `places`).
+its name too (`place_name`, which `Service` fills in from the same lookup as the activities'
+`PlaceRefs`, so it is the catalogue's current name, seen as the person may see it; a place the
+lookup does not give, or a catalogue that does not answer, leaves it out and the entry is still
+listed).
 
 - It has to be one of the places the activity goes to (`activities`' `activity_places`), which the
   composite foreign key `(activity_id, place_id)` checks, so the repository only turns its

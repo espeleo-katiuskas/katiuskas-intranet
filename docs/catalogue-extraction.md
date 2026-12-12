@@ -119,6 +119,44 @@ the catalogue's API, the assertion and the forwarding.
    them when the intranet starts forwarding, and not before: until then the intranet's own backend
    only knows `club` and `public`.
 
+## The rehearsal
+
+The cutover was tried once on this machine, with a database of the intranet made to look like
+the club's (places of every audience, a system, files, an activity that goes to places, a member
+and an admin) and the catalogue's baseline, and what the members' API answers was compared before
+and after. What came out of it:
+
+- **What a member sees is the same**, field by field, apart from what the contract changes on
+  purpose: `club` is answered as `private`, every place has the new `edit` audience, and whoever
+  manages a place also gets its `grants`. Types, zones, systems, files, `activity_count`, the
+  places of an activity and of a person, redaction for the public and the references all match.
+- **Loading the data.** A data-only dump of the schema `catalogue` cannot be loaded on the
+  baseline as it is: the baseline already seeds the zones, types, subtypes and geologies, and the
+  load stops at the first duplicate key. What works, in one transaction, is `TRUNCATE
+  catalogue.areas, catalogue.place_types, catalogue.place_subtypes, catalogue.place_geologies,
+  catalogue.issuers, catalogue.accounts, catalogue.account_identities, catalogue.places,
+  catalogue.place_systems CASCADE` and then the dump (it carries the identity sequences, and the
+  zones load in spite of the loop `areas` has with itself). The tables are truncated and not
+  skipped because the club may have added or renamed zones, types and geologies, and the places
+  point at their ids. The mirror of OpenStreetMap (`osm_elements`, `osm_sync_runs`) does not need
+  to go along: it is filled again by the catalogue's own `osmsync`, and the places keep its element
+  by type and id. Then `goose up` renames `club`, gives the grants and marks `katiuskas-intranet`
+  as trusted, and `issuer register` gives it its key.
+- **References first.** Until `syncrefs` has run the catalogue knows of no use of any place, so a
+  place that activities went to can be deleted through the proxy. Run it before the members are
+  let in, and again if it reports an error: it stops at the first link that fails (the place of
+  an activity that is not in the catalogue).
+- **Files.** `PLACE_FILES_ROOT` is copied as it is; the files of a place and of a system share a
+  directory per owner id and are told apart by the file's id, in both projects.
+- **Two places in the intranet still read the schema `catalogue`**, which would have broken the
+  moment it was dropped, and are fixed: the entries of the memoria joined it to name their place
+  (now they ask the lookup, like the activities) and the status page read the OpenStreetMap
+  mirror from it (now it leaves it out when the catalogue is elsewhere). With them the schema can
+  be dropped (`DROP SCHEMA catalogue CASCADE`; no table outside it points into it) and the
+  members' pages, memoria included, keep working.
+- **The catalogue down** does not take the memoria with it (the names are left out); the page of
+  the places of an activity answers 500 until it is back.
+
 ## The line, in a test
 
 `internal/boundary` reads the imports of every package and of its tests, and fails for what crosses

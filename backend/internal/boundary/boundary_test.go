@@ -45,6 +45,9 @@ var reachIn = map[string]map[string]bool{
 	"auth":        set("access"), // the viewer is an assertion about a person
 	"users":       set("access"), // the issuer of the intranet
 	"activities":  set("placelinks"),
+	// The entries of the memoria say which place they are about by id, and name it through the same
+	// lookup as the activities.
+	"activityresources": set("placelinks"),
 	// The client of the catalogue when it is a project of its own: it speaks the contract (names of places)
 	// over HTTP and shares no code with the catalogue.
 	"catalogueclient": set("placelinks"),
@@ -55,7 +58,7 @@ var reachIn = map[string]map[string]bool{
 var reachInTests = map[string]map[string]bool{
 	"cmd/api":           set(sorted(catalogue)...),
 	"activities":        set("places", "accounts"), // the activities against the real catalogue
-	"activityresources": set("places", "accounts"),
+	"activityresources": set("places", "accounts", "placelinks"),
 }
 
 func set(names ...string) map[string]bool {

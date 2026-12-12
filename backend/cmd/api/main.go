@@ -339,7 +339,7 @@ func buildRouter(cfg config.Config, repoPool db.PGX, health pinger, telegramSend
 		return nil, nil, nil, nil, err
 	}
 	activityResourcesRepo := activityresources.NewRepository(repoPool)
-	activityResourcesService := activityresources.NewService(activityResourcesRepo, activityResourcesStorage)
+	activityResourcesService := activityresources.NewService(activityResourcesRepo, activityResourcesStorage, placeLookup)
 
 	accountingRepo := accounting.NewRepository(repoPool)
 	// Deleting a transaction that recorded payments of a distribution undoes them.
@@ -389,6 +389,7 @@ func buildRouter(cfg config.Config, repoPool db.PGX, health pinger, telegramSend
 		PlaceFilesRoot:        cfg.PlaceFilesRoot,
 		DiskAlertPercent:      cfg.DiskAlertPercent,
 		OSMMaxAge:             osmMaxAge(cfg),
+		CatalogueElsewhere:    cfg.CatalogueURL != "",
 	})
 
 	routes := httpapi.Routes{

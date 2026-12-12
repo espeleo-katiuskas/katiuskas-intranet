@@ -53,6 +53,10 @@ type Info struct {
 	// OSMMaxAge is how old the data of the OpenStreetMap mirror may be before it counts as a problem
 	// (the weekly load has stopped); 0 turns that check off. A mirror that was never loaded is no problem.
 	OSMMaxAge time.Duration
+
+	// CatalogueElsewhere says the catalogue of places (and with it the OpenStreetMap mirror) is a project of
+	// its own, which keeps its own mirror and watches it: there is none here to report on.
+	CatalogueElsewhere bool
 }
 
 type Handler struct {

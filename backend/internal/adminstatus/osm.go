@@ -49,8 +49,11 @@ type osmStatus struct {
 }
 
 // osmStatus reads the mirror and its log of loads; nil if they cannot be read (the database is not answering,
-// which is a problem of its own).
+// which is a problem of its own), and when the catalogue is a project of its own, which reports on its own mirror.
 func (h *Handler) osmStatus(ctx context.Context) *osmStatus {
+	if h.info.CatalogueElsewhere {
+		return nil
+	}
 	rows, err := h.pool.Query(ctx, `
 		WITH last_ok AS (
 			SELECT DISTINCT ON (source) source, source_timestamp, finished_at, added, changed, deleted, unchanged,

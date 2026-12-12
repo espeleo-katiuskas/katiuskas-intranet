@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
+
+	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/placelinks"
 )
 
 // ErrNotAFile means OpenFile was called on a text resource — there's
@@ -18,28 +21,87 @@ var ErrNotAFile = errors.New("this resource has no file")
 // generic one.
 var ErrDescriptionNotAllowed = errors.New("only a text resource can have a description")
 
+// PlaceLookup names places: the entries of the memoria keep only the id of the place they are about, and
+// the catalogue of places (which may be a project of its own) says what it is called. It is
+// activities.PlaceLookup, which is what the catalogue gives either way.
+type PlaceLookup interface {
+	PlaceRefs(ctx context.Context, ids []int64) ([]placelinks.PlaceRef, error)
+}
+
 type Service struct {
 	repo    *Repository
 	storage *Storage
+	places  PlaceLookup
 }
 
-func NewService(repo *Repository, storage *Storage) *Service {
-	return &Service{repo: repo, storage: storage}
+func NewService(repo *Repository, storage *Storage, places PlaceLookup) *Service {
+	return &Service{repo: repo, storage: storage, places: places}
+}
+
+// name fills in PlaceName of the entries that are about a place. A place that the lookup does not give (the
+// person may not know it, or it is gone) or a catalogue that does not answer leaves it empty: the entry is
+// still the entry, and the page it is shown in does not depend on the catalogue being up.
+func (s *Service) name(ctx context.Context, list ...*Resource) {
+	var ids []int64
+	for _, res := range list {
+		if res.PlaceID != nil {
+			ids = append(ids, *res.PlaceID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	refs, err := s.places.PlaceRefs(ctx, ids)
+	if err != nil {
+		slog.Warn("name the places of the entries of the memoria", "error", err)
+		return
+	}
+	names := make(map[int64]string, len(refs))
+	for _, ref := range refs {
+		names[ref.ID] = ref.Name
+	}
+	for _, res := range list {
+		if res.PlaceID == nil {
+			continue
+		}
+		if name, ok := names[*res.PlaceID]; ok {
+			res.PlaceName = &name
+		}
+	}
 }
 
 func (s *Service) ListByActivity(ctx context.Context, activityID int64) ([]Resource, error) {
-	return s.repo.ListByActivity(ctx, activityID)
+	list, err := s.repo.ListByActivity(ctx, activityID)
+	if err != nil {
+		return nil, err
+	}
+	pointers := make([]*Resource, len(list))
+	for i := range list {
+		pointers[i] = &list[i]
+	}
+	s.name(ctx, pointers...)
+	return list, nil
 }
 
 func (s *Service) Get(ctx context.Context, id int64) (Resource, error) {
-	return s.repo.GetByID(ctx, id)
+	res, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return Resource{}, err
+	}
+	s.name(ctx, &res)
+	return res, nil
 }
 
 func (s *Service) CreateText(ctx context.Context, activityID, authorID int64, title, description string, placeID *int64) (Resource, error) {
-	return s.repo.Create(ctx, CreateInput{
+	res, err := s.repo.Create(ctx, CreateInput{
 		ActivityID: activityID, Type: ResourceText, AuthorID: authorID, Title: title, Description: &description,
 		PlaceID: placeID,
 	})
+	if err != nil {
+		return Resource{}, err
+	}
+	s.name(ctx, &res)
+	return res, nil
 }
 
 // CreateFile saves content to disk only *after* the metadata row
@@ -61,6 +123,7 @@ func (s *Service) CreateFile(ctx context.Context, activityID, authorID int64, ti
 		_ = s.repo.Delete(ctx, res.ID)
 		return Resource{}, err
 	}
+	s.name(ctx, &res)
 	return res, nil
 }
 
@@ -74,7 +137,12 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (Resourc
 			return Resource{}, ErrDescriptionNotAllowed
 		}
 	}
-	return s.repo.Update(ctx, id, in)
+	res, err := s.repo.Update(ctx, id, in)
+	if err != nil {
+		return Resource{}, err
+	}
+	s.name(ctx, &res)
+	return res, nil
 }
 
 // Delete removes the metadata row first — once that's gone, the

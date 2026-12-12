@@ -11,8 +11,30 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/activityresources"
+	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/placelinks"
 	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/testutil"
 )
+
+// tableLookup names places from the catalogue's table, which is where these tests put them (the real lookup
+// asks the catalogue, which may be a project of its own).
+type tableLookup struct{ db pgx.Tx }
+
+func (l tableLookup) PlaceRefs(ctx context.Context, ids []int64) ([]placelinks.PlaceRef, error) {
+	rows, err := l.db.Query(ctx, `SELECT id, name FROM catalogue.places WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var refs []placelinks.PlaceRef
+	for rows.Next() {
+		var ref placelinks.PlaceRef
+		if err := rows.Scan(&ref.ID, &ref.Name); err != nil {
+			return nil, err
+		}
+		refs = append(refs, ref)
+	}
+	return refs, rows.Err()
+}
 
 // insertPlace puts a cave in the catalogue straight in the database, and, if activityID is not 0, among
 // the places the activity goes to.
