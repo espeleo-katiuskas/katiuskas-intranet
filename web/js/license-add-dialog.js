@@ -97,7 +97,7 @@ function refresh() {
     info = '';
   } else if (!type.can_process) {
     info =
-      'El club no tramita este tipo: se anota como una licencia ya tramitada y entregada, sin precio.';
+      'El club no tramita este tipo: se anota como una licencia ya tramitada y entregada, sin precio. Los tipos que sí tramita se marcan en «Tipos de licencia y precios», en Cuotas.';
   } else {
     const price = priceOf(type, year);
     const base = state.licenses.find((l) => l.id === Number(select.value));
