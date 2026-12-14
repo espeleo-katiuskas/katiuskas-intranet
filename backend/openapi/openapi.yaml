@@ -1638,6 +1638,26 @@ paths:
             membership periods) or overlapping_period (they overlap
             another leave of this same person) — see the error code.
 
+  /dues:
+    get:
+      summary: The dues of a year, and who still owes it
+      description: >
+        Admin and board. The dues paid for the year (default: this one), with each person's login and
+        the date of the payment, ordered by name, and the people who owe it: those who are a member on
+        the last day of the year (today, if it has not come yet) and have no due for it. Also the
+        years that have any due, newest first.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: year, in: query, required: false, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+      responses:
+        "200":
+          description: The dues of the year.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/YearDues" }
+        "400": { description: invalid_year. }
+        "403": { description: Requires admin or board. }
+
   /dues/{id}:
     delete:
       summary: Delete a due
@@ -6517,6 +6537,19 @@ components:
         start_date: { type: string, format: date }
         end_date: { type: string, format: date, nullable: true }
         reason: { type: string, nullable: true }
+
+    YearDues:
+      type: object
+      properties:
+        years: { type: array, items: { type: integer }, description: "The years that have any due, newest first." }
+        paid: { type: array, items: { $ref: "#/components/schemas/Due" } }
+        unpaid:
+          type: array
+          description: People who are members at the end of the year and have no due for it.
+          items:
+            type: object
+            properties:
+              user_login: { type: string }
 
     Due:
       type: object

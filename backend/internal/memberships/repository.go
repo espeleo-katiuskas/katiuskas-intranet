@@ -601,3 +601,74 @@ func (r *Repository) ListDuesForUser(ctx context.Context, userID int64) ([]Due, 
 	}
 	return list, rows.Err()
 }
+
+// ListDuesForYear returns the dues paid for a year, each with its person's login and PaidAt, ordered
+// by the person's name, and the people who owe it: those who are a member on the last day of the
+// year (today, if that has not come yet) and have no due for it. Also the years that have dues.
+func (r *Repository) ListDuesForYear(ctx context.Context, year int) (YearDues, error) {
+	result := YearDues{Years: []int{}, Paid: []Due{}, Unpaid: []UnpaidDue{}}
+
+	years, err := r.pool.Query(ctx, `SELECT DISTINCT year FROM membership_dues ORDER BY year DESC`)
+	if err != nil {
+		return result, err
+	}
+	defer years.Close()
+	for years.Next() {
+		var y int
+		if err := years.Scan(&y); err != nil {
+			return result, err
+		}
+		result.Years = append(result.Years, y)
+	}
+	if err := years.Err(); err != nil {
+		return result, err
+	}
+	years.Close()
+
+	paid, err := r.pool.Query(ctx, `
+		SELECT d.id, d.user_id, u.login, d.year, d.transaction_id, d.created_at, t.occurred_at
+		FROM membership_dues d
+		JOIN users u ON u.id = d.user_id
+		JOIN transactions t ON t.id = d.transaction_id
+		WHERE d.year = $1
+		ORDER BY u.first_name, u.last_name, u.id
+	`, year)
+	if err != nil {
+		return result, err
+	}
+	defer paid.Close()
+	for paid.Next() {
+		var d Due
+		if err := paid.Scan(&d.ID, &d.UserID, &d.UserLogin, &d.Year, &d.TransactionID, &d.CreatedAt, &d.PaidAt); err != nil {
+			return result, err
+		}
+		result.Paid = append(result.Paid, d)
+	}
+	if err := paid.Err(); err != nil {
+		return result, err
+	}
+	paid.Close()
+
+	unpaid, err := r.pool.Query(ctx, `
+		SELECT u.login
+		FROM users u
+		WHERE EXISTS (
+			SELECT 1 FROM memberships m
+			WHERE m.user_id = u.id AND m.period @> LEAST(CURRENT_DATE, make_date($1, 12, 31))
+		)
+		AND NOT EXISTS (SELECT 1 FROM membership_dues d WHERE d.user_id = u.id AND d.year = $1)
+		ORDER BY u.first_name, u.last_name, u.id
+	`, year)
+	if err != nil {
+		return result, err
+	}
+	defer unpaid.Close()
+	for unpaid.Next() {
+		var login string
+		if err := unpaid.Scan(&login); err != nil {
+			return result, err
+		}
+		result.Unpaid = append(result.Unpaid, UnpaidDue{UserLogin: login})
+	}
+	return result, unpaid.Err()
+}

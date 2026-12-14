@@ -1097,3 +1097,54 @@ func TestListDuesForTransactionIsEmptyForOneThatPaidForNone(t *testing.T) {
 		}
 	}
 }
+
+func TestListDuesForYearSeparatesPaidFromOwed(t *testing.T) {
+	tx := testutil.NewTx(t)
+	repo := memberships.NewRepository(tx)
+	ctx := context.Background()
+	paidPerson := testutil.InsertUser(t, tx, "")
+	owing := testutil.InsertUser(t, tx, "")
+	left := testutil.InsertUser(t, tx, "")
+	outsider := testutil.InsertUser(t, tx, "")
+
+	for _, p := range []testutil.TestUser{paidPerson, owing} {
+		if _, err := repo.Create(ctx, memberships.CreateInput{UserID: p.ID, StartDate: date("2020-01-01")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Somebody who left before the year is over owes nothing for it.
+	end := date("2025-03-01")
+	period, err := repo.Create(ctx, memberships.CreateInput{UserID: left.ID, StartDate: date("2020-01-01")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Update(ctx, period.ID, memberships.UpdateInput{StartDate: date("2020-01-01"), EndDate: &end}); err != nil {
+		t.Fatal(err)
+	}
+	paidTx := testutil.InsertTransactionAt(t, tx, date("2025-02-10"))
+	if _, err := repo.CreateDue(ctx, memberships.CreateDueInput{UserID: paidPerson.ID, Year: 2025, TransactionID: paidTx}); err != nil {
+		t.Fatal(err)
+	}
+	// A due of another year changes nothing for 2025.
+	if _, err := repo.CreateDue(ctx, memberships.CreateDueInput{UserID: owing.ID, Year: 2024, TransactionID: testutil.InsertTransaction(t, tx)}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.ListDuesForYear(ctx, 2025)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Paid) != 1 || got.Paid[0].UserLogin != paidPerson.Login || got.Paid[0].PaidAt == nil || !got.Paid[0].PaidAt.Equal(date("2025-02-10")) {
+		t.Errorf("unexpected paid list: %+v", got.Paid)
+	}
+	owed := map[string]bool{}
+	for _, u := range got.Unpaid {
+		owed[u.UserLogin] = true
+	}
+	if !owed[owing.Login] || owed[paidPerson.Login] || owed[left.Login] || owed[outsider.Login] {
+		t.Errorf("unexpected owed list: %+v", got.Unpaid)
+	}
+	if len(got.Years) < 2 || got.Years[0] < got.Years[1] {
+		t.Errorf("years should be newest first: %v", got.Years)
+	}
+}

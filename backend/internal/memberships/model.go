@@ -122,3 +122,17 @@ type CreateDueInput struct {
 	Year          int
 	TransactionID int64
 }
+
+// UnpaidDue is a person who owes the due of a year and has not paid it.
+type UnpaidDue struct {
+	UserLogin string `json:"user_login"`
+}
+
+// YearDues is what GET /dues says about one year: the dues paid for it, the people who were members
+// at the end of it (or are today, for this year or a later one) and have no due for it, and the
+// years that have any due at all, newest first.
+type YearDues struct {
+	Years  []int       `json:"years"`
+	Paid   []Due       `json:"paid"`
+	Unpaid []UnpaidDue `json:"unpaid"`
+}

@@ -299,6 +299,12 @@ Directiva).
   - returns: 201 `Due`
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `start_date_required`,
     `unknown_transaction`; 409 `due_already_recorded`, `transaction_not_for_dues`
+- **GET** `/dues` — *Admin or board*. The dues paid for a year and who still owes it: the people who
+  are a member on the last day of the year (today, if it has not come yet) and have no due for it.
+  Also the years that have dues, newest first.
+  - query: `year` (default: this one)
+  - returns: 200 `YearDues`
+  - errors: 400 `invalid_year`
 - **DELETE** `/dues/{id}` — *Admin*. Deletes a due. Only the due: the transaction that paid it stays
   in the accounting, and so does the joining period that recording it may have opened.
   - returns: 204
@@ -1725,6 +1731,14 @@ Nested fields:
 | `transaction_id` | integer |
 | `created_at` | datetime |
 | `paid_at` | datetime |
+
+### `YearDues`
+
+| Field | Type |
+|---|---|
+| `years` | `[integer]` |
+| `paid` | `[Due]` |
+| `unpaid` | `[{ user_login }]` |
 
 ### `LicenseType`
 

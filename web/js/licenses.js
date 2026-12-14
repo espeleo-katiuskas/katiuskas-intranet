@@ -18,6 +18,7 @@ import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-d
 const user = await initPage({ requireAnyRole: ['admin', 'board'] });
 const isAdmin = hasAnyRole(user, ['admin']);
 
+// The year is the page's (js/cuotas.js fills the select and reloads this when it changes).
 const yearSelect = document.getElementById('year-select');
 const pendingSelect = document.getElementById('pending-select');
 const body = document.getElementById('licenses-body');
@@ -28,7 +29,7 @@ let licenses = [];
 let types = [];
 let typesById = {};
 
-function personName(login) {
+export function personName(login) {
   return names[login] ?? login;
 }
 
@@ -66,7 +67,7 @@ function renderLicenses() {
     .join('');
 }
 
-async function loadLicenses() {
+export async function loadLicenses() {
   const query = new URLSearchParams();
   if (yearSelect.value) query.set('year', yearSelect.value);
   if (pendingSelect.value) query.set('pending', pendingSelect.value);
@@ -78,16 +79,10 @@ async function loadLicenses() {
   }
 }
 
-// The years offered are the ones that have licenses, plus this one and the next (a license asked for
-// in December covers the following year).
-async function loadYears() {
+// The years that have licenses; the page adds those of the dues, this year and the next.
+export async function licenseYears() {
   const all = await apiFetch('/licenses');
-  const now = new Date().getFullYear();
-  const years = [...new Set([now + 1, now, ...all.map((l) => l.year)])].sort((a, b) => b - a);
-  yearSelect.innerHTML =
-    '<option value="">Todos</option>' +
-    years.map((y) => `<option value="${y}">${y}</option>`).join('');
-  yearSelect.value = String(now);
+  return [...new Set(all.map((l) => l.year))];
 }
 
 async function loadPeople() {
@@ -136,7 +131,6 @@ if (isAdmin) {
   });
 }
 
-yearSelect.addEventListener('change', loadLicenses);
 pendingSelect.addEventListener('change', loadLicenses);
 
 // ---- Types and their prices (admin) ----
@@ -303,5 +297,4 @@ if (isAdmin) {
   });
 }
 
-await Promise.all([loadPeople(), loadYears(), isAdmin ? loadTypes() : null]);
-await loadLicenses();
+await Promise.all([loadPeople(), isAdmin ? loadTypes() : null]);

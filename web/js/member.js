@@ -438,7 +438,7 @@ document.getElementById('el-license-type').addEventListener('change', (event) =>
 // "+ Licencia": POST /users/{login}/licenses. Of a type the club processes it makes a request, with
 // the price of that type for the year (an extension, the difference with the license it extends); of
 // any other type, a license somebody got elsewhere, already done and with no price. Paying it,
-// processing it and delivering it are done from its row of the history below, or from /licencias.
+// processing it and delivering it are done from its row of the history below, or from /cuotas.
 // The button lives in the admin-only panel below, so it doesn't exist for anyone else.
 const addLicenseDialog = document.getElementById('add-license-dialog');
 initModal(addLicenseDialog);
@@ -1294,7 +1294,7 @@ loadMember(rolesLoaded);
 loadTimeline();
 initPersonHistory(memberLogin);
 loadMovements();
-// "+ Licencia" on /licencias lands here with the dialog already open.
+// "+ Licencia" on /cuotas lands here with the dialog already open.
 if (isRealAdmin && new URLSearchParams(window.location.search).has('nueva-licencia')) {
   catalogLoaded.then(() => document.getElementById('add-license-button').click());
 }

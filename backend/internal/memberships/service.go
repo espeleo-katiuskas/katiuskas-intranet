@@ -189,3 +189,8 @@ func (s *Service) ListDuesForUser(ctx context.Context, userID int64) ([]Due, err
 func (s *Service) ListDuesForTransaction(ctx context.Context, transactionID int64) ([]Due, error) {
 	return s.repo.ListDuesForTransaction(ctx, transactionID)
 }
+
+// ListDuesForYear says what has been paid for a year and who still owes it (see YearDues).
+func (s *Service) ListDuesForYear(ctx context.Context, year int) (YearDues, error) {
+	return s.repo.ListDuesForYear(ctx, year)
+}

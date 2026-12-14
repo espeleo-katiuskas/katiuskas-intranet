@@ -1,4 +1,4 @@
-// What the pages that handle federative licenses share (/licencias and a person's history on
+// What the pages that handle federative licenses share (/cuotas and a person's history on
 // /socio): how the state of a license reads, and the two dialogs that change it — when it was
 // processed and delivered, and which transaction paid it. The dialogs are built here, once, the
 // first time they are opened, so no page has to carry their markup.

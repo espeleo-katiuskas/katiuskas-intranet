@@ -1064,3 +1064,20 @@ func TestHandlerDeleteDue(t *testing.T) {
 		t.Errorf("recording the due again: %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestListDuesForYearIsForAdminAndBoard(t *testing.T) {
+	mux, resolver, _ := newHandlerTestServer(t)
+	for role, want := range map[string]int{"admin": http.StatusOK, "board": http.StatusOK, "member": http.StatusForbidden} {
+		rec := doRequest(mux, http.MethodGet, "/api/v1/dues?year=2025", testutil.TokenFor(resolver, 1, role), nil)
+		if rec.Code != want {
+			t.Errorf("%s: got %d, want %d", role, rec.Code, want)
+		}
+	}
+	admin := testutil.TokenFor(resolver, 1, "admin")
+	if rec := doRequest(mux, http.MethodGet, "/api/v1/dues?year=abc", admin, nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad year must be 400, got %d", rec.Code)
+	}
+	if rec := doRequest(mux, http.MethodGet, "/api/v1/dues", admin, nil); rec.Code != http.StatusOK {
+		t.Errorf("the year is optional, got %d", rec.Code)
+	}
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Licencias — Club de Espeleología Katiuskas</title>
+<title>Cuotas — Club de Espeleología Katiuskas</title>
 <link rel="icon" type="image/png" href="/images/logo-katiuskas.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/images/icon-192.png">
@@ -18,10 +18,9 @@
     <main class="content">
       <div class="section-header">
         <div>
-          <h1>Licencias federativas</h1>
-          <p class="subtitle">Lo que se ha pedido, pagado, tramitado y entregado de cada licencia.</p>
+          <h1>Cuotas</h1>
+          <p class="subtitle">Las cuotas anuales de los socios y sus licencias federativas, año por año.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
       </div>
 
       <p class="filter-bar">
@@ -29,6 +28,44 @@
           <label for="year-select">Año</label>
           <select id="year-select"></select>
         </span>
+      </p>
+
+      <p id="feedback" class="success-message" hidden></p>
+
+      <h2>Cuotas anuales</h2>
+      <p class="filter-bar">
+        <span class="field">
+          <label for="dues-filter">Mostrar</label>
+          <select id="dues-filter">
+            <option value="">Todas</option>
+            <option value="paid">Pagadas</option>
+            <option value="unpaid">Por pagar</option>
+          </select>
+        </span>
+      </p>
+      <p class="hint" id="dues-summary"></p>
+      <div class="table-wrap">
+        <table class="stack-on-phone" id="dues-table">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Cuota</th>
+              <th>Pago</th>
+            </tr>
+          </thead>
+          <tbody id="dues-body"></tbody>
+        </table>
+      </div>
+      <p class="hint" data-roles="admin">
+        Una cuota se registra desde la transacción que la paga, en Contabilidad. Por pagar son los
+        socios que lo son al terminar el año (o hoy, si todavía no ha terminado) y no tienen su cuota.
+      </p>
+
+      <div class="section-header">
+        <h2>Licencias federativas</h2>
+        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
+      </div>
+      <p class="filter-bar">
         <span class="field">
           <label for="pending-select">Pendientes</label>
           <select id="pending-select">
@@ -39,8 +76,6 @@
           </select>
         </span>
       </p>
-
-      <p id="feedback" class="success-message" hidden></p>
 
       <div class="table-wrap">
         <table class="stack-on-phone" id="licenses-table">
@@ -147,6 +182,6 @@
     </main>
   </div>
 </div>
-<script type="module" src="js/licenses.js"></script>
+<script type="module" src="js/cuotas.js"></script>
 </body>
 </html>

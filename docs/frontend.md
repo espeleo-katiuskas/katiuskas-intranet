@@ -2743,17 +2743,33 @@ it — see [Accounting](backend-internals.md#accounting)).
 - Attribute changes are applied at once, each its own request, and reload the types. An error (an
   option in use, a change that would leave two items identical) is shown with its own message.
 
-### Licenses (`/licencias` and `/socio`)
+### Dues and licenses (`/cuotas` and `/socio`)
 
-#### The list (`/licencias`)
+#### The page (`/cuotas`)
 
-- `/licencias` (`licencias.html`, `licenses.js`) is the club's view of every license, for admin and
-  board (`requireAnyRole`; sidebar link for both). It asks for `GET /licenses` with the year
-  (this one by default, "Todos" is also there; the years are those that have licenses plus this
-  one and the next) and "Pendientes" (por pagar, por tramitar, por entregar), and for `/users`
-  to put a name to each login, which is a link to `/socio`.
-- An admin also has "+ Licencia" in the header: a dialog asks for the person (a list with search)
-  and goes to `/socio?login=…&nueva-licencia=1`, where `member.js` opens the "+ Licencia" dialog
+- `/cuotas` (`cuotas.html`, `js/cuotas.js`) holds the annual dues and the federative licenses of
+  one year, for admin and board (`requireAnyRole`; the sidebar link "Cuotas" for both). The year
+  is the page's, a select at the top (this one by default; the years are those that have dues or
+  licenses plus this one and the next; there is no "all years", which with decades of data would
+  be a very long table). `cuotas.js` owns it and reloads both parts when it changes; the parts are
+  `js/dues.js` and `js/licenses.js`.
+
+#### The dues (`dues.js`)
+
+- "Cuotas anuales" is one table of `GET /dues?year=`: a row for each due paid (the person, the year
+  and the day of the payment) and one for each member who still owes it ("Por pagar" badge), with
+  a line that counts both and a "Mostrar" filter (todas, pagadas, por pagar). Who owes is decided
+  by the API: a member on the last day of the year (today, if it has not ended).
+- Nothing is changed here: a due is registered from the transaction that pays it, in `/cuenta`.
+
+#### The licenses (`licenses.js`)
+
+
+- "Licencias federativas" is the club's view of every license of the year. It asks for
+  `GET /licenses` with the year of the page and "Pendientes" (por pagar, por tramitar, por
+  entregar), and for `/users` to put a name to each login, which is a link to `/socio`.
+- An admin also has "+ Licencia" in the section's header: a dialog asks for the person (a list
+  with search) and goes to `/socio?login=…&nueva-licencia=1`, where `member.js` opens the "+ Licencia" dialog
   of that person once the license types are read.
 - Each row says the price, whether it is paid (with the day of the payment, `paid_on`, the date of
   its transaction), and when it was processed and delivered ("Pendiente"
@@ -2781,7 +2797,7 @@ it — see [Accounting](backend-internals.md#accounting)).
   (`PUT /licenses/{id}/payment` with `account_id`). With no income account marked for licenses it
   says so, and cannot save. For a paid license it only offers "Quitar el pago" (`DELETE`), which
   leaves the transaction in Contabilidad.
-- They are built the first time they are opened (no markup on the pages) and used by `/licencias`
+- They are built the first time they are opened (no markup on the pages) and used by `/cuotas`
   and `/socio`. `licenseStatusText(license)` is how the state reads ("por pagar 30,00 €,
   tramitada, por entregar"; empty for a license of another federation, already done, with no
   price).

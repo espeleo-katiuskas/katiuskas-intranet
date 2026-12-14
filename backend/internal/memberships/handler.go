@@ -63,6 +63,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/users/{login}/leaves", h.authenticator.Protect(h.createLeave, "admin"))
 	mux.Handle("PUT /api/v1/leaves/{id}", h.authenticator.Protect(h.updateLeave, "admin"))
 	mux.Handle("DELETE /api/v1/leaves/{id}", h.authenticator.Protect(h.deleteLeave, "admin"))
+	mux.Handle("GET /api/v1/dues", h.authenticator.Protect(h.listDuesForYear, "admin", "board"))
 	mux.Handle("DELETE /api/v1/dues/{id}", h.authenticator.Protect(h.deleteDue, "admin"))
 
 	// Dues follow the same self-or-admin/board read, admin-only write
@@ -581,4 +582,24 @@ func (h *Handler) createDue(w http.ResponseWriter, r *http.Request) {
 	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha registrado la cuota de %d de %s.",
 		h.actorLogin(r.Context()), d.Year, login))
 	httpapi.WriteJSON(w, http.StatusCreated, d)
+}
+
+// listDuesForYear answers GET /dues?year=: the dues paid for the year and who owes it. The year
+// defaults to the current one.
+func (h *Handler) listDuesForYear(w http.ResponseWriter, r *http.Request) {
+	year := time.Now().Year()
+	if raw := r.URL.Query().Get("year"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1900 || parsed > 2200 {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_year", "year must be a number between 1900 and 2200")
+			return
+		}
+		year = parsed
+	}
+	list, err := h.service.ListDuesForYear(r.Context(), year)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list dues")
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, list)
 }
