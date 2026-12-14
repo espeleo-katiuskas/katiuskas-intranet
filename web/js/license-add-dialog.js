@@ -40,7 +40,7 @@ function build() {
         <input id="al-year" type="number" step="1">
       </div>
       <div class="field" id="al-extends-field" hidden>
-        <label for="al-extends">¿Es una ampliación?</label>
+        <label for="al-extends">Ampliación de</label>
         <select id="al-extends"></select>
       </div>
     </div>
@@ -90,19 +90,46 @@ function typesForAge(year) {
   );
 }
 
-// Offers only the types for the person's age, keeping the chosen one if it is still among them.
+// The person's licenses of the year that the club processes: a person has one of them a year, and
+// any other of those can only be an extension of it.
+function managedOf(year) {
+  return state.licenses.filter(
+    (l) => l.year === year && state.typesById[l.license_type_id]?.can_process,
+  );
+}
+
+// Offers only the types that fit: for the person's age, and, if they already have a license of the
+// club that year, those the club does not process (somebody's own, from elsewhere) and the ones
+// that extend it. The chosen one stays if it is still among them.
 function fillTypes() {
   const select = dialog.querySelector('#al-license-type');
   const chosen = select.value;
   const year = Number(dialog.querySelector('#al-year').value);
-  const types = typesForAge(year);
+  const managed = managedOf(year);
+  const types = typesForAge(year).filter(
+    (t) => managed.length === 0 || !t.can_process || extensionCandidates(t, year).length > 0,
+  );
   select.innerHTML = types
-    .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`)
+    .map((t) => {
+      const extension = managed.length > 0 && t.can_process;
+      return `<option value="${t.id}">${escapeHtml(t.name)}${extension ? ' (ampliación)' : ''}</option>`;
+    })
     .join('');
   if (types.some((t) => String(t.id) === chosen)) select.value = chosen;
+  const notes = [];
+  if (state.birthYear != null && year) {
+    notes.push(
+      `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que tiene o tendrá en ${year}.`,
+    );
+  }
+  if (managed.length > 0) {
+    notes.push(
+      `Ya tiene la licencia ${managed.map((l) => l.type).join(', ')} de ${year}: no puede pedir otra nueva, solo una ampliación de ella o una licencia que no tramita el club.`,
+    );
+  }
   const hint = dialog.querySelector('#al-age-hint');
-  hint.hidden = state.birthYear == null || !year;
-  hint.textContent = `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que tiene o tendrá en ${year}.`;
+  hint.hidden = notes.length === 0;
+  hint.textContent = notes.join(' ');
 }
 
 // Rebuilt whenever the type or the year change: the other detail ("Otra"), the license it could
@@ -116,13 +143,16 @@ function refresh() {
   const select = dialog.querySelector('#al-extends');
   const chosen = select.value;
   const candidates = type?.can_process ? extensionCandidates(type, year) : [];
+  // With a license of the club already, what is asked for is an extension: there is no "new" one.
+  const mustExtend = type?.can_process && managedOf(year).length > 0;
   select.innerHTML =
-    '<option value="">No: es una licencia nueva</option>' +
+    (mustExtend ? '' : '<option value="">No: es una licencia nueva</option>') +
     candidates
       .map((l) => `<option value="${l.id}">${escapeHtml(`${l.type}, ${l.year}`)}</option>`)
       .join('');
   if (candidates.some((l) => String(l.id) === chosen)) select.value = chosen;
   dialog.querySelector('#al-extends-field').hidden = candidates.length === 0;
+  dialog.querySelector('#al-extends').disabled = mustExtend && candidates.length === 1;
 
   let info;
   if (!type) {
