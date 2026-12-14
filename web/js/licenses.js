@@ -2,7 +2,6 @@ import {
   apiFetch,
   escapeHtml,
   formatCurrency,
-  formatDate,
   hasAnyRole,
   renderPickerOptions,
   resolvePickerId,
@@ -11,78 +10,22 @@ import {
 } from './api.js';
 import { initPage } from './layout.js';
 import { initModal, openModal } from './modal.js';
-import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
 
-// Admin and board read every license; only admin changes anything (the API is the authority, this
-// decides whether the buttons and the catalog of types show).
+// /cuotas: the catalog of license types and prices (admin) and "+ Licencia". The list itself is
+// js/cuotas.js, which imports this for the names of the people. Admin and board read; only admin
+// changes anything (the API is the authority, this decides what shows).
 const user = await initPage({ requireAnyRole: ['admin', 'board'] });
 const isAdmin = hasAnyRole(user, ['admin']);
 
-// The year is the page's (js/cuotas.js fills the select and reloads this when it changes).
-const yearSelect = document.getElementById('year-select');
-const pendingSelect = document.getElementById('pending-select');
-const body = document.getElementById('licenses-body');
-
 let names = {}; // login -> "Nombre Apellidos"
 let personEntries = []; // the same, for the picker of "+ Licencia"
-let licenses = [];
 let types = [];
 let typesById = {};
 
+export const isAdminPage = isAdmin; // whether the viewer is a real admin
+
 export function personName(login) {
   return names[login] ?? login;
-}
-
-function paymentCell(l) {
-  if (!l.paid && l.price == null) return '—';
-  if (!l.paid) return '<span class="badge">Por pagar</span>';
-  return l.paid_on ? formatDate(l.paid_on) : 'Pagada';
-}
-
-function renderLicenses() {
-  if (licenses.length === 0) {
-    body.innerHTML = '<tr><td colspan="8">No hay licencias con estos filtros.</td></tr>';
-    return;
-  }
-  body.innerHTML = licenses
-    .map(
-      (l) => `<tr>
-        <td><a href="/socio?login=${encodeURIComponent(l.user_login)}">${escapeHtml(personName(l.user_login))}</a></td>
-        <td>${escapeHtml(l.type)}${l.extends_license_id ? ' <span class="badge">ampliación</span>' : ''}</td>
-        <td>${l.year}</td>
-        <td class="balance-cell">${l.price == null ? '—' : formatCurrency(l.price)}</td>
-        <td class="nowrap">${paymentCell(l)}</td>
-        <td class="nowrap">${l.processed_on ? formatDate(l.processed_on) : '<span class="badge">Pendiente</span>'}</td>
-        <td class="nowrap">${l.delivered_on ? formatDate(l.delivered_on) : l.processed_on ? '<span class="badge">Pendiente</span>' : '—'}</td>
-        ${
-          isAdmin
-            ? `<td class="nowrap">
-                <button type="button" class="btn btn-secondary btn-small" data-progress="${l.id}">Tramitación</button>
-                ${l.price == null && !l.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
-              </td>`
-            : ''
-        }
-      </tr>`,
-    )
-    .join('');
-}
-
-export async function loadLicenses() {
-  const query = new URLSearchParams();
-  if (yearSelect.value) query.set('year', yearSelect.value);
-  if (pendingSelect.value) query.set('pending', pendingSelect.value);
-  try {
-    licenses = await apiFetch(`/licenses${query.size ? `?${query}` : ''}`);
-    renderLicenses();
-  } catch (err) {
-    showError(err.message);
-  }
-}
-
-// The years that have licenses; the page adds those of the dues, this year and the next.
-export async function licenseYears() {
-  const all = await apiFetch('/licenses');
-  return [...new Set(all.map((l) => l.year))];
 }
 
 async function loadPeople() {
@@ -96,19 +39,6 @@ async function loadPeople() {
     names = {};
   }
 }
-
-body.addEventListener('click', (event) => {
-  const progress = event.target.closest('button[data-progress]');
-  const payment = event.target.closest('button[data-payment]');
-  const button = progress ?? payment;
-  if (!button) return;
-  const l = licenses.find(
-    (x) => x.id === Number(button.dataset.progress ?? button.dataset.payment),
-  );
-  const options = { who: personName(l.user_login), onSaved: loadLicenses };
-  if (progress) openLicenseProgressDialog(l, options);
-  else openLicensePaymentDialog(l, options);
-});
 
 // "+ Licencia": a license is asked for in the person's own page, which opens its dialog.
 if (isAdmin) {
@@ -130,8 +60,6 @@ if (isAdmin) {
     window.location.href = `/socio?login=${encodeURIComponent(login)}&nueva-licencia=1`;
   });
 }
-
-pendingSelect.addEventListener('change', loadLicenses);
 
 // ---- Types and their prices (admin) ----
 

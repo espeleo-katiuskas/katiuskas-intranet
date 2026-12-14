@@ -19,8 +19,9 @@
       <div class="section-header">
         <div>
           <h1>Cuotas</h1>
-          <p class="subtitle">Las cuotas anuales de los socios y sus licencias federativas, año por año.</p>
+          <p class="subtitle">Para cada año, la cuota de cada persona y lo que se ha pagado, tramitado y entregado de su licencia.</p>
         </div>
+        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
       </div>
 
       <p class="filter-bar">
@@ -32,71 +33,42 @@
 
       <p id="feedback" class="success-message" hidden></p>
 
-      <h2>Cuotas anuales</h2>
       <p class="filter-bar">
         <span class="field">
-          <label for="dues-filter">Mostrar</label>
-          <select id="dues-filter">
-            <option value="">Todas</option>
-            <option value="paid">Pagadas</option>
-            <option value="unpaid">Por pagar</option>
+          <label for="filter-select">Mostrar</label>
+          <select id="filter-select">
+            <option value="">Todos</option>
+            <option value="unpaid-due">Socios sin pagar la cuota</option>
+            <option value="no-license">Con la cuota pagada y sin licencia</option>
+            <option value="unprocessed">Con la licencia pagada y sin tramitar</option>
+            <option value="undelivered">Con la licencia tramitada y sin entregar</option>
           </select>
         </span>
       </p>
-      <p class="hint" id="dues-summary"></p>
+      <p class="hint" id="summary"></p>
+
       <div class="table-wrap">
-        <table class="stack-on-phone" id="dues-table">
+        <table class="stack-on-phone" id="fees-table">
           <thead>
             <tr>
               <th>Persona</th>
-              <th>Cuota</th>
-              <th>Pago</th>
-            </tr>
-          </thead>
-          <tbody id="dues-body"></tbody>
-        </table>
-      </div>
-      <p class="hint" data-roles="admin">
-        Una cuota se registra desde la transacción que la paga, en Contabilidad. Por pagar son los
-        socios que lo son al terminar el año (o hoy, si todavía no ha terminado) y no tienen su cuota.
-      </p>
-
-      <div class="section-header">
-        <h2>Licencias federativas</h2>
-        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
-      </div>
-      <p class="filter-bar">
-        <span class="field">
-          <label for="pending-select">Pendientes</label>
-          <select id="pending-select">
-            <option value="">Todas</option>
-            <option value="payment">Por pagar</option>
-            <option value="processing">Por tramitar</option>
-            <option value="delivery">Por entregar</option>
-          </select>
-        </span>
-      </p>
-
-      <div class="table-wrap">
-        <table class="stack-on-phone" id="licenses-table">
-          <thead>
-            <tr>
-              <th>Persona</th>
-              <th>Licencia</th>
               <th>Año</th>
-              <th class="nowrap">Precio</th>
+              <th>Cuota</th>
+              <th>Licencia</th>
               <th>Pago</th>
               <th>Tramitada</th>
               <th>Entregada</th>
               <th data-roles="admin"></th>
             </tr>
           </thead>
-          <tbody id="licenses-body"></tbody>
+          <tbody id="fees-body"></tbody>
         </table>
       </div>
       <p class="hint" data-roles="admin">
-        Una licencia nueva se pide con <em>+ Licencia</em>, que lleva a la ficha de la persona.
-        Solo cuenta como federada cuando está tramitada.
+        Una cuota se registra desde la transacción que la paga, en Contabilidad; una licencia nueva
+        se pide con <em>+ Licencia</em>, que lleva a la ficha de la persona. Debe la cuota quien es
+        socio al terminar el año (o hoy, si todavía no ha terminado) y no la tiene. Una licencia solo
+        cuenta como federada cuando está tramitada.
       </p>
 
       <div data-roles="admin">
