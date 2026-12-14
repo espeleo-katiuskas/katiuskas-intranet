@@ -2827,7 +2827,11 @@ it — see [Accounting](backend-internals.md#accounting)).
 
 #### On `/socio`
 
-- A real admin has a "+ Licencia" button (the shared dialog above) that `POST`s a license. When the
+- A real admin has a "+ Licencia" button (the shared dialog above) that `POST`s a license. The
+  dialog reads the person (`GET /users/{login}`) and offers only the types for their age: those
+  with no age limits and those whose range holds the year it covers minus the year of birth (the
+  list follows the year field, and a line says the age it counts). If the birth date cannot be
+  read every type is offered, and the API refuses the one that does not fit. When the
   type is processed by the club the dialog says the price of the type for the year and the ages it
   is for; if the person has a processed license of the club that year that the chosen type can
   extend, "¿Es una ampliación?" offers it, and the price shown is the difference. For any other type

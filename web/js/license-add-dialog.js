@@ -7,7 +7,9 @@ import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from '.
 import { initModal, openModal } from './modal.js';
 
 let dialog = null;
-let state = null; // what the open dialog works with: { login, types, typesById, licenses, onSaved }
+// What the open dialog works with: { login, birthYear, types, typesById, licenses, onSaved }.
+// `birthYear` is null if it is not known, and then every type is offered.
+let state = null;
 
 function build() {
   const el = document.createElement('dialog');
@@ -42,6 +44,7 @@ function build() {
         <select id="al-extends"></select>
       </div>
     </div>
+    <p class="hint" id="al-age-hint" hidden></p>
     <p class="hint" id="al-info"></p>
     <div class="panel-actions">
       <button type="button" class="btn btn-primary btn-small" id="save-add-license">Guardar</button>
@@ -51,6 +54,9 @@ function build() {
   initModal(el);
   for (const id of ['al-license-type', 'al-year', 'al-extends']) {
     el.querySelector(`#${id}`).addEventListener('change', refresh);
+  }
+  for (const id of ['al-year']) {
+    el.querySelector(`#${id}`).addEventListener('input', refresh);
   }
   el.querySelector('#save-add-license').addEventListener('click', save);
   return el;
@@ -74,9 +80,35 @@ function priceOf(type, year) {
   return type?.prices.find((p) => p.year === year)?.price ?? null;
 }
 
+// The types that are for the person's age in the year: those with no age limits, and those whose
+// range holds the year minus the year of birth.
+function typesForAge(year) {
+  if (state.birthYear == null || !year) return state.types;
+  const age = year - state.birthYear;
+  return state.types.filter(
+    (t) => (t.min_age == null || age >= t.min_age) && (t.max_age == null || age <= t.max_age),
+  );
+}
+
+// Offers only the types for the person's age, keeping the chosen one if it is still among them.
+function fillTypes() {
+  const select = dialog.querySelector('#al-license-type');
+  const chosen = select.value;
+  const year = Number(dialog.querySelector('#al-year').value);
+  const types = typesForAge(year);
+  select.innerHTML = types
+    .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`)
+    .join('');
+  if (types.some((t) => String(t.id) === chosen)) select.value = chosen;
+  const hint = dialog.querySelector('#al-age-hint');
+  hint.hidden = state.birthYear == null || !year;
+  hint.textContent = `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que tiene o tendrá en ${year}.`;
+}
+
 // Rebuilt whenever the type or the year change: the other detail ("Otra"), the license it could
 // extend, and what it would cost.
 function refresh() {
+  fillTypes();
   const type = state.typesById[Number(dialog.querySelector('#al-license-type').value)];
   const year = Number(dialog.querySelector('#al-year').value);
   dialog.querySelector('#al-other-detail-field').hidden = !type?.is_other;
@@ -156,10 +188,19 @@ async function save() {
 
 // `types` is GET /license-types; `licenses` the person's licenses (the ones an extension can start
 // from); `year` the year the license covers by default.
-export function openAddLicenseDialog({ login, who = '', types, licenses, year, onSaved }) {
+export async function openAddLicenseDialog({ login, who = '', types, licenses, year, onSaved }) {
   dialog ??= build();
+  let birthYear = null;
+  try {
+    const person = await apiFetch(`/users/${encodeURIComponent(login)}`);
+    const year = Number(person.birth_date?.slice(0, 4));
+    if (year > 1900) birthYear = year;
+  } catch {
+    // Without the birth date every type is offered, and the API checks the age anyway.
+  }
   state = {
     login,
+    birthYear,
     types,
     typesById: Object.fromEntries(types.map((t) => [t.id, t])),
     licenses,
@@ -167,9 +208,7 @@ export function openAddLicenseDialog({ login, who = '', types, licenses, year, o
   };
   dialog.querySelector('[data-who]').textContent = who;
   dialog.querySelector('[data-who]').hidden = !who;
-  dialog.querySelector('#al-license-type').innerHTML = types
-    .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`)
-    .join('');
+  dialog.querySelector('#al-license-type').innerHTML = '';
   dialog.querySelector('#al-other-detail').value = '';
   dialog.querySelector('#al-issued-date').value = new Date().toLocaleDateString('sv-SE');
   dialog.querySelector('#al-year').value = year;
