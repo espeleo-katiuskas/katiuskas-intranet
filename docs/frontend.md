@@ -2828,19 +2828,20 @@ it — see [Accounting](backend-internals.md#accounting)).
 #### On `/socio`
 
 - A real admin has a "+ Licencia" button (the shared dialog above) that `POST`s a license. The
-  dialog reads the person (`GET /users/{login}`) and offers only the types for their age: those
-  with no age limits and those whose range holds the year it covers minus the year of birth (the
-  list follows the year field, and a line says the age it counts). If the birth date cannot be
-  read every type is offered, and the API refuses the one that does not fit. A person has one
-  license of the club per year and any other can only extend it, so when they already have one
-  that year the list has only the types the club does not process and the ones that can extend it
-  (those say "(ampliación)", "Ampliación de" is not optional and a line says why); with none every
-  type is offered. When the type is processed by the club the dialog says the price of the type
-  for the year and the ages it is for; if the person has a processed license of the club that
-  year that the chosen type can extend, "Ampliación de" offers it, and the price shown is the
+  dialog reads the person (`GET /users/{login}`) and offers only the types for their age: those with
+  no age limits and those whose range holds the year it covers minus the year of birth (the list
+  follows the year field, and a line says the age it counts, with "cumplió" for a past year,
+  "cumplirá" for a later one or this one before the birthday and "ha cumplido" after it). If the
+  birth date cannot be read every type is offered, and the API refuses the one that does not fit. A
+  person has one license of the club per year and any other can only extend it, so when they already
+  have one that year the list has only the types the club does not process and the ones that can
+  extend it (those say "(ampliación)", "Ampliación de" is not optional and a line says why); with
+  none every type is offered. When the type is processed by the club the dialog says the price of
+  the type for the year and the ages it is for; if the person has a processed license of the club
+  that year that the chosen type can extend, "Ampliación de" offers it, and the price shown is the
   difference. For any other type it says that it is recorded as done, with no price. The API's
-  refusals (a second license that year, an age out of the range, no price for the year…) show
-  with their own text in `error-texts.js`.
+  refusals (a second license that year, an age out of the range, no price for the year…) show with
+  their own text in `error-texts.js`.
 - In the "Historial como socio" a license says its state after its type, and has Tramitación and
   Pago (only if it has a price) besides Editar and Borrar. `/perfil` shows the same state, with no
   buttons.

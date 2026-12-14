@@ -7,8 +7,9 @@ import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from '.
 import { initModal, openModal } from './modal.js';
 
 let dialog = null;
-// What the open dialog works with: { login, birthYear, types, typesById, licenses, onSaved }.
-// `birthYear` is null if it is not known, and then every type is offered.
+// What the open dialog works with: { login, birthYear, birthMonthDay, types, typesById, licenses,
+// onSaved }. `birthYear` is null if it is not known, and then every type is offered;
+// `birthMonthDay` is the birthday as 'MM-DD'.
 let state = null;
 
 function build() {
@@ -98,6 +99,17 @@ function managedOf(year) {
   );
 }
 
+// "cumplió" for a year before this one, "cumplirá" for a later one or this one if the birthday has
+// not come yet, "ha cumplido" for this one once it has come (or it is today).
+function ageVerb(year) {
+  const today = new Date();
+  const thisYear = today.getFullYear();
+  if (year < thisYear) return 'cumplió';
+  if (year > thisYear) return 'cumplirá';
+  const todayMonthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return state.birthMonthDay > todayMonthDay ? 'cumplirá' : 'ha cumplido';
+}
+
 // Offers only the types that fit: for the person's age, and, if they already have a license of the
 // club that year, those the club does not process (somebody's own, from elsewhere) and the ones
 // that extend it. The chosen one stays if it is still among them.
@@ -119,7 +131,7 @@ function fillTypes() {
   const notes = [];
   if (state.birthYear != null && year) {
     notes.push(
-      `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que tiene o tendrá en ${year}.`,
+      `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que ${ageVerb(year)} en ${year}.`,
     );
   }
   if (managed.length > 0) {
@@ -221,16 +233,21 @@ async function save() {
 export async function openAddLicenseDialog({ login, who = '', types, licenses, year, onSaved }) {
   dialog ??= build();
   let birthYear = null;
+  let birthMonthDay = null;
   try {
     const person = await apiFetch(`/users/${encodeURIComponent(login)}`);
     const year = Number(person.birth_date?.slice(0, 4));
-    if (year > 1900) birthYear = year;
+    if (year > 1900) {
+      birthYear = year;
+      birthMonthDay = person.birth_date.slice(5, 10);
+    }
   } catch {
     // Without the birth date every type is offered, and the API checks the age anyway.
   }
   state = {
     login,
     birthYear,
+    birthMonthDay,
     types,
     typesById: Object.fromEntries(types.map((t) => [t.id, t])),
     licenses,
