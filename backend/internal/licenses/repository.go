@@ -66,7 +66,8 @@ func displayType(name string, otherDetail *string) string {
 }
 
 const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
-	l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id`
+	l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
+	(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)`
 
 const licenseFrom = `FROM licenses l JOIN license_types lt ON lt.id = l.license_type_id`
 
@@ -83,7 +84,7 @@ func scanLicense(row scanner, withLogin bool) (License, error) {
 		dest = append(dest, &l.UserLogin)
 	}
 	dest = append(dest, &l.LicenseTypeID, &name, &l.OtherDetail, &l.IssuedDate, &l.Year,
-		&l.TransactionID, &l.CreatedAt, &l.Price, &l.ProcessedOn, &l.DeliveredOn, &l.ExtendsLicenseID)
+		&l.TransactionID, &l.CreatedAt, &l.Price, &l.ProcessedOn, &l.DeliveredOn, &l.ExtendsLicenseID, &l.PaidOn)
 	if err := row.Scan(dest...); err != nil {
 		return l, err
 	}
@@ -439,7 +440,8 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 func (r *Repository) ListByTransaction(ctx context.Context, transactionID int64) ([]License, error) {
 	return r.queryLicenses(ctx, true, `
 		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
-			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id
+			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
+			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)
 		FROM licenses l
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id
@@ -463,7 +465,8 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]License, error) {
 	}
 	return r.queryLicenses(ctx, true, `
 		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
-			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id
+			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
+			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)
 		FROM licenses l
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id

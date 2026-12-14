@@ -6613,6 +6613,7 @@ components:
           nullable: true
           description: What the club charges for it, frozen when it was entered from the price of its type for its year. Null for a license the club did not collect.
         paid: { type: boolean, description: Has a transaction_id. }
+        paid_on: { type: string, format: date-time, nullable: true, description: The date of the transaction that paid it; null while unpaid. }
         processed_on: { type: string, format: date, nullable: true, description: When it was processed ("tramitada"); null if not yet. }
         delivered_on: { type: string, format: date, nullable: true, description: When it reached the person; null if not yet. }
         extends_license_id: { type: integer, nullable: true, description: The license of the same person and year this one extends. }

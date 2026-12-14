@@ -1289,11 +1289,15 @@ if (isRealAdmin) {
 }
 
 const rolesLoaded = loadRolesCatalog();
-loadLicenseTypesCatalog();
+const catalogLoaded = loadLicenseTypesCatalog();
 loadMember(rolesLoaded);
 loadTimeline();
 initPersonHistory(memberLogin);
 loadMovements();
+// "+ Licencia" on /licencias lands here with the dialog already open.
+if (isRealAdmin && new URLSearchParams(window.location.search).has('nueva-licencia')) {
+  catalogLoaded.then(() => document.getElementById('add-license-button').click());
+}
 initLicenseFiles(memberLogin);
 initUserFilesBrowser(memberLogin);
 // An admin sees anybody's sessions (the API gives them to nobody else, and the section is removed

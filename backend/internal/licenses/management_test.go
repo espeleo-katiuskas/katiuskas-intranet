@@ -279,6 +279,9 @@ func TestRecordPaymentWritesTheTransaction(t *testing.T) {
 	when := date("2026-12-10")
 
 	paid, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash, OccurredOn: when})
+	if err == nil && (paid.PaidOn == nil || !paid.PaidOn.Equal(when)) {
+		t.Errorf("paid_on = %v, want %v", paid.PaidOn, when)
+	}
 	if err != nil || !paid.Paid || paid.TransactionID == nil {
 		t.Fatalf("record: %v, %+v", err, paid)
 	}

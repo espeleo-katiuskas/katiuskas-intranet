@@ -4,6 +4,8 @@ import {
   formatCurrency,
   formatDate,
   hasAnyRole,
+  renderPickerOptions,
+  resolvePickerId,
   showError,
   showFeedback,
 } from './api.js';
@@ -21,6 +23,7 @@ const pendingSelect = document.getElementById('pending-select');
 const body = document.getElementById('licenses-body');
 
 let names = {}; // login -> "Nombre Apellidos"
+let personEntries = []; // the same, for the picker of "+ Licencia"
 let licenses = [];
 let types = [];
 let typesById = {};
@@ -31,7 +34,8 @@ function personName(login) {
 
 function paymentCell(l) {
   if (l.price == null) return '—';
-  return l.paid ? 'Pagada' : '<span class="badge">Por pagar</span>';
+  if (!l.paid) return '<span class="badge">Por pagar</span>';
+  return l.paid_on ? `Pagada el ${formatDate(l.paid_on)}` : 'Pagada';
 }
 
 function renderLicenses() {
@@ -90,6 +94,9 @@ async function loadPeople() {
   try {
     const people = await apiFetch('/users');
     names = Object.fromEntries(people.map((p) => [p.login, `${p.first_name} ${p.last_name}`]));
+    personEntries = people
+      .map((p) => ({ id: p.login, label: names[p.login] }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
   } catch {
     names = {};
   }
@@ -107,6 +114,27 @@ body.addEventListener('click', (event) => {
   if (progress) openLicenseProgressDialog(l, options);
   else openLicensePaymentDialog(l, options);
 });
+
+// "+ Licencia": a license is asked for in the person's own page, which opens its dialog.
+if (isAdmin) {
+  const personDialog = document.getElementById('person-dialog');
+  const personInput = document.getElementById('person-input');
+  initModal(personDialog);
+  document.getElementById('new-license-button').addEventListener('click', () => {
+    document.getElementById('person-options').innerHTML = renderPickerOptions(personEntries);
+    personInput.value = '';
+    openModal(personDialog);
+    personInput.focus();
+  });
+  document.getElementById('person-continue').addEventListener('click', () => {
+    const login = resolvePickerId(personEntries, personInput.value);
+    if (!login) {
+      showError('Elige un socio de la lista.');
+      return;
+    }
+    window.location.href = `/socio?login=${encodeURIComponent(login)}&nueva-licencia=1`;
+  });
+}
 
 yearSelect.addEventListener('change', loadLicenses);
 pendingSelect.addEventListener('change', loadLicenses);

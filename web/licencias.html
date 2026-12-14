@@ -21,6 +21,7 @@
           <h1>Licencias federativas</h1>
           <p class="subtitle">Lo que se ha pedido, pagado, tramitado y entregado de cada licencia.</p>
         </div>
+        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
       </div>
 
       <p class="filter-bar">
@@ -59,8 +60,8 @@
         </table>
       </div>
       <p class="hint" data-roles="admin">
-        Una licencia se pide desde la ficha de la persona (<em>+ Licencia</em>). Solo cuenta como
-        federada cuando está tramitada.
+        Una licencia nueva se pide con <em>+ Licencia</em>, que lleva a la ficha de la persona.
+        Solo cuenta como federada cuando está tramitada.
       </p>
 
       <div data-roles="admin">
@@ -88,6 +89,20 @@
           </table>
         </div>
       </div>
+
+      <dialog id="person-dialog" class="panel modal">
+        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
+        <h3>Nueva licencia</h3>
+        <div class="field">
+          <label for="person-input">Socio</label>
+          <input type="text" id="person-input" list="person-options" autocomplete="off" placeholder="Nombre…">
+          <datalist id="person-options"></datalist>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-small" id="person-continue">Continuar</button>
+          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
+        </div>
+      </dialog>
 
       <dialog id="type-dialog" class="panel modal">
         <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>

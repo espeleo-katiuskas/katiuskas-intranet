@@ -101,6 +101,8 @@ type License struct {
 	Price *float64 `json:"price"`
 	// Paid is having a TransactionID, as for a distribution's payment.
 	Paid bool `json:"paid"`
+	// PaidOn is the date of the transaction that paid it; nil while unpaid.
+	PaidOn *time.Time `json:"paid_on"`
 	// ProcessedOn is when the license was issued, DeliveredOn when it
 	// reached the person; nil while it has not happened. A license is
 	// never delivered without being processed.

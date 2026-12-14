@@ -2752,7 +2752,11 @@ it — see [Accounting](backend-internals.md#accounting)).
   (this one by default, "Todos" is also there; the years are those that have licenses plus this
   one and the next) and "Pendientes" (por pagar, por tramitar, por entregar), and for `/users`
   to put a name to each login, which is a link to `/socio`.
-- Each row says the price, whether it is paid, and when it was processed and delivered ("Pendiente"
+- An admin also has "+ Licencia" in the header: a dialog asks for the person (a list with search)
+  and goes to `/socio?login=…&nueva-licencia=1`, where `member.js` opens the "+ Licencia" dialog
+  of that person once the license types are read.
+- Each row says the price, whether it is paid (with the day of the payment, `paid_on`, the date of
+  its transaction), and when it was processed and delivered ("Pendiente"
   until then, a badge "ampliación" on an extension). For an admin, "Tramitación" and, if the
   license has a price, "Pago" open the two dialogs below. Board only reads.
 - Admin also has "Tipos de licencia y precios": the catalog with whether the club processes each
@@ -2765,7 +2769,9 @@ it — see [Accounting](backend-internals.md#accounting)).
 #### The dialogs (`license-dialogs.js`)
 
 - `openLicenseProgressDialog(license, { who, onSaved })` asks for the date it was processed and the
-  date it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not yet").
+  date it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not yet"). Each date has
+  a "Quitar" button that empties it, and emptying the processed one empties the delivered one too
+  (a license is never delivered without being processed).
 - `openLicensePaymentDialog(license, …)` records the payment in the accounting, as the payment of
   a distribution is: it asks for the asset account the money went into (the last one used is
   remembered) and the day, and for the income account only when several accept licenses

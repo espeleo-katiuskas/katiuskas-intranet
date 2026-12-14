@@ -1755,6 +1755,7 @@ Nested fields:
 | `created_at` | datetime |
 | `price` | number |
 | `paid` | boolean |
+| `paid_on` | datetime |
 | `processed_on` | date |
 | `delivered_on` | date |
 | `extends_license_id` | integer |

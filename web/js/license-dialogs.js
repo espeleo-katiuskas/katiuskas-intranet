@@ -60,15 +60,24 @@ export function openLicenseProgressDialog(license, { who = '', onSaved } = {}) {
         <div class="field">
           <label for="lp-processed">Tramitada el</label>
           <input id="lp-processed" type="date">
+          <button type="button" class="btn btn-secondary btn-small" data-clear="lp-processed">Quitar</button>
         </div>
         <div class="field">
           <label for="lp-delivered">Entregada el</label>
           <input id="lp-delivered" type="date">
+          <button type="button" class="btn btn-secondary btn-small" data-clear="lp-delivered">Quitar</button>
         </div>
       </div>
-      <p class="hint">Una licencia no se puede entregar antes de tramitarla. Deja una fecha vacía
-        si todavía no ha pasado.</p>`,
+      <p class="hint">Una licencia no se puede entregar antes de tramitarla. «Quitar» deja la fecha
+        vacía, como si todavía no hubiera pasado; al quitar la de tramitada se quita también la de
+        entregada.</p>`,
   );
+  dialog.onclick = (event) => {
+    const clear = event.target.closest('button[data-clear]');
+    if (!clear) return;
+    dialog.querySelector(`#${clear.dataset.clear}`).value = '';
+    if (clear.dataset.clear === 'lp-processed') dialog.querySelector('#lp-delivered').value = '';
+  };
   describe(dialog, license, who);
   dialog.querySelector('#lp-processed').value = license.processed_on?.slice(0, 10) ?? '';
   dialog.querySelector('#lp-delivered').value = license.delivered_on?.slice(0, 10) ?? '';
