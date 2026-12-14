@@ -673,9 +673,10 @@ A license is managed like a distribution's order, with three things that are rec
 - Only a license that has been **processed** makes somebody federated (`CurrentByUser`,
   `CurrentByUsers`, `IsCurrentlyFederated`): a request still waiting does not.
 
-What the club can do is in the catalog: `license_types.can_process` and, for each calendar year,
-its price (`license_type_prices`; an admin sets them with `PUT /license-types/{id}` and `PUT
-/license-types/{id}/prices/{year}`). `Service.Create` decides what a new license is from its type:
+What the club can do is in the catalog: for each calendar year, the price of a type
+(`license_type_prices`; an admin sets them with `PUT /license-types/{id}/prices/{year}`). The club
+processes the types that have a price in some year; there is no flag. `Service.Create` decides what
+a new license is from its type:
 
 - A type the club processes starts as a **request**: `price` is the price of the type for the
   license's `year` (or the one the admin gives; with none for that year, `no_price_for_year`), and

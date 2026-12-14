@@ -155,7 +155,6 @@ func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		CanProcess     bool    `json:"can_process"`
 		MinAge         *int    `json:"min_age"`
 		MaxAge         *int    `json:"max_age"`
 		ExtendableFrom []int64 `json:"extendable_from"`
@@ -166,7 +165,7 @@ func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
 	}
 	before, beforeErr := h.service.GetType(r.Context(), id)
 	lt, err := h.service.UpdateType(r.Context(), id, UpdateTypeInput{
-		CanProcess: body.CanProcess, MinAge: body.MinAge, MaxAge: body.MaxAge, ExtendableFrom: body.ExtendableFrom,
+		MinAge: body.MinAge, MaxAge: body.MaxAge, ExtendableFrom: body.ExtendableFrom,
 	})
 	if errors.Is(err, ErrTypeNotFound) {
 		if beforeErr != nil {
@@ -184,7 +183,7 @@ func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if beforeErr == nil {
-		if diff := httpapi.DiffFields(before, lt, "CanProcess", "MinAge", "MaxAge", "ExtendableFrom"); len(diff) > 0 {
+		if diff := httpapi.DiffFields(before, lt, "MinAge", "MaxAge", "ExtendableFrom"); len(diff) > 0 {
 			httpapi.NotifyAsync(h.notifier, fmt.Sprintf("✏️ %s ha editado el tipo de licencia «%s»:\n%s",
 				h.actorLogin(r.Context()), lt.Name, strings.Join(diff, "\n")))
 		}

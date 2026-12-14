@@ -43,7 +43,7 @@ func newMgmt(t *testing.T) mgmt {
 		if err != nil {
 			t.Fatalf("get type %s: %v", name, err)
 		}
-		if _, err := svc.UpdateType(ctx, lt.ID, licenses.UpdateTypeInput{CanProcess: true, MinAge: lt.MinAge, MaxAge: lt.MaxAge, ExtendableFrom: lt.ExtendableFrom}); err != nil {
+		if _, err := svc.UpdateType(ctx, lt.ID, licenses.UpdateTypeInput{MinAge: lt.MinAge, MaxAge: lt.MaxAge, ExtendableFrom: lt.ExtendableFrom}); err != nil {
 			t.Fatalf("update type %s: %v", name, err)
 		}
 		for _, year := range []int{2025, 2026} {
@@ -453,13 +453,13 @@ func TestAgeRangeOfAType(t *testing.T) {
 	}
 	// The person was born in 1990: 36 in 2026.
 	id := testutil.LicenseTypeID(t, m.tx, "A BASICA")
-	if _, err := m.svc.UpdateType(ctx, id, licenses.UpdateTypeInput{CanProcess: true, MaxAge: new(17)}); err != nil {
+	if _, err := m.svc.UpdateType(ctx, id, licenses.UpdateTypeInput{MaxAge: new(17)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.request(t, "A BASICA", nil); !errors.Is(err, licenses.ErrAgeOutOfRange) {
 		t.Errorf("expected ErrAgeOutOfRange, got %v", err)
 	}
-	if _, err := m.svc.UpdateType(ctx, id, licenses.UpdateTypeInput{CanProcess: true, MinAge: new(36), MaxAge: new(36)}); err != nil {
+	if _, err := m.svc.UpdateType(ctx, id, licenses.UpdateTypeInput{MinAge: new(36), MaxAge: new(36)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.request(t, "A BASICA", nil); err != nil {
@@ -480,14 +480,19 @@ func TestHandlerManagement(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	typePath := fmt.Sprintf("/api/v1/license-types/%d", typeID)
-	if rec := doRequest(mux, http.MethodPut, typePath, board, map[string]any{"can_process": true}); rec.Code != http.StatusForbidden {
+	if rec := doRequest(mux, http.MethodPut, typePath, board, map[string]any{}); rec.Code != http.StatusForbidden {
 		t.Errorf("board must not edit the catalog, got %d", rec.Code)
 	}
-	if rec := doRequest(mux, http.MethodPut, typePath, admin, map[string]any{"can_process": true, "min_age": 9, "max_age": 3}); rec.Code != http.StatusBadRequest {
+	if rec := doRequest(mux, http.MethodPut, typePath, admin, map[string]any{"min_age": 9, "max_age": 3}); rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 invalid_age_range, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := doRequest(mux, http.MethodPut, typePath, admin, map[string]any{"can_process": true}); rec.Code != http.StatusOK {
+	if rec := doRequest(mux, http.MethodPut, typePath, admin, map[string]any{}); rec.Code != http.StatusOK {
 		t.Fatalf("update type: %d %s", rec.Code, rec.Body.String())
+	}
+	// The club processes the types that have a price: one with a price for another year only has
+	// none for this one.
+	if rec := doRequest(mux, http.MethodPut, typePath+"/prices/2025", admin, map[string]any{"price": 25}); rec.Code != http.StatusOK {
+		t.Fatalf("set the 2025 price: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", person.Login), admin,
 		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026}); rec.Code != http.StatusConflict {
@@ -595,4 +600,28 @@ func TestHandlerManagement(t *testing.T) {
 		t.Errorf("board must not record payments, got %d", rec.Code)
 	}
 	_ = time.Now
+}
+
+// TestAPriceMakesATypeProcessedByTheClub covers that there is no flag: a type is processed by the
+// club exactly when it has a price, and the API says so in can_process.
+func TestAPriceMakesATypeProcessedByTheClub(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	id := testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)")
+	lt, err := m.svc.GetType(ctx, id)
+	if err != nil || lt.CanProcess {
+		t.Fatalf("a type with no price is not processed by the club: %v %+v", err, lt)
+	}
+	if _, err := m.svc.SetPrice(ctx, id, 2026, price(40)); err != nil {
+		t.Fatal(err)
+	}
+	if lt, _ = m.svc.GetType(ctx, id); !lt.CanProcess {
+		t.Errorf("a type with a price is processed by the club: %+v", lt)
+	}
+	if _, err := m.svc.SetPrice(ctx, id, 2026, nil); err != nil {
+		t.Fatal(err)
+	}
+	if lt, _ = m.svc.GetType(ctx, id); lt.CanProcess {
+		t.Errorf("without its last price it no longer is: %+v", lt)
+	}
 }

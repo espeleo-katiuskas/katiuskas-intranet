@@ -549,16 +549,16 @@ the database and not in a Go enum so it can be extended with an `INSERT`.
 | `id` | bigint | no | identity |
 | `name` | text | no |  |
 | `is_other` | boolean | no | false |
-| `can_process` | boolean | no | false |
 | `min_age` | integer | yes |  |
 | `max_age` | integer | yes |  |
 
-`can_process` says whether the club itself can process ("tramitar") licenses of that type; its price
-is in `license_type_prices`. `min_age` and `max_age` bound the age of who gets it, measured as the
+The club itself processes ("tramitar") the licenses of a type that has a price in
+`license_type_prices` (some year): there is no column for it, and the API works it out as
+`can_process`. `min_age` and `max_age` bound the age of who gets it, measured as the
 `year` of the license minus the year of birth (no bound = no limit on that side; a `CHECK` keeps min
 ≤ max): the seed gives the Infantil types 0 to 13, the Juvenil ones 14 to 17 and the adult ones
-(those ending in BASICA or PLUS) 18 or more, and the rest none. The seed leaves every type as not
-processable: an admin sets it and the prices.
+(those ending in BASICA or PLUS) 18 or more, and the rest none. The seed leaves every type with no
+price, so none is processed by the club until an admin sets prices.
 
 Constraints:
 
@@ -2369,3 +2369,5 @@ at the end; that database has to be recreated when a new migration appears.
   RESTRICT`, like every other
 - `00087_due_fees.sql`: the table `due_fees` with its four bands, and
   `membership_dues.transaction_id` nullable, for the due of a band that costs nothing
+- `00088_license_types_processed_by_price.sql`: drops `license_types.can_process`: the club
+  processes the types that have a price

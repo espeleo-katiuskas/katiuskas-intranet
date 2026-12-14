@@ -69,6 +69,10 @@ const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_det
 	l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
 	(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)`
 
+// canProcessSQL works out whether the club processes the type of license_types: it has a price in
+// some year. There is no column for it.
+const canProcessSQL = `EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = license_types.id)`
+
 const licenseFrom = `FROM licenses l JOIN license_types lt ON lt.id = l.license_type_id`
 
 type scanner interface{ Scan(dest ...any) error }
@@ -112,7 +116,7 @@ func (r *Repository) queryLicenses(ctx context.Context, withLogin bool, sql stri
 }
 
 func (r *Repository) ListTypes(ctx context.Context) ([]LicenseType, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id, name, is_other, can_process, min_age, max_age FROM license_types ORDER BY id`)
+	rows, err := r.pool.Query(ctx, `SELECT id, name, is_other, `+canProcessSQL+`, min_age, max_age FROM license_types ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +179,7 @@ func (r *Repository) ListTypes(ctx context.Context) ([]LicenseType, error) {
 // it costs.
 func (r *Repository) GetTypeByID(ctx context.Context, id int64) (LicenseType, error) {
 	lt := LicenseType{ExtendableFrom: []int64{}, Prices: []TypePrice{}}
-	err := r.pool.QueryRow(ctx, `SELECT id, name, is_other, can_process, min_age, max_age FROM license_types WHERE id = $1`, id).
+	err := r.pool.QueryRow(ctx, `SELECT id, name, is_other, `+canProcessSQL+`, min_age, max_age FROM license_types WHERE id = $1`, id).
 		Scan(&lt.ID, &lt.Name, &lt.IsOther, &lt.CanProcess, &lt.MinAge, &lt.MaxAge)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lt, ErrTypeNotFound
@@ -281,8 +285,8 @@ func (r *Repository) UpdateType(ctx context.Context, id int64, in UpdateTypeInpu
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	tag, err := tx.Exec(ctx, `UPDATE license_types SET can_process = $1, min_age = $2, max_age = $3 WHERE id = $4`,
-		in.CanProcess, in.MinAge, in.MaxAge, id)
+	tag, err := tx.Exec(ctx, `UPDATE license_types SET min_age = $1, max_age = $2 WHERE id = $3`,
+		in.MinAge, in.MaxAge, id)
 	if err != nil {
 		return LicenseType{}, err
 	}
@@ -503,7 +507,8 @@ func (r *Repository) ListForYear(ctx context.Context, userIDs []int64, year int)
 func (r *Repository) ListManagedByUserYear(ctx context.Context, userID int64, year int) ([]License, error) {
 	return r.queryLicenses(ctx, false, `
 		SELECT `+licenseColumns+` `+licenseFrom+`
-		WHERE l.user_id = $1 AND l.year = $2 AND lt.can_process ORDER BY l.id
+		WHERE l.user_id = $1 AND l.year = $2 AND EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = lt.id)
+		ORDER BY l.id
 	`, userID, year)
 }
 

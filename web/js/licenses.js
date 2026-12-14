@@ -104,7 +104,6 @@ function renderPrices() {
 function openTypeDialog(t) {
   editingType = t;
   document.getElementById('type-dialog-title').textContent = t.name;
-  document.getElementById('type-can-process').checked = t.can_process;
   document.getElementById('type-min-age').value = t.min_age ?? '';
   document.getElementById('type-max-age').value = t.max_age ?? '';
   document.getElementById('type-extendable').innerHTML = types
@@ -145,7 +144,6 @@ if (isAdmin) {
       await apiFetch(`/license-types/${editingType.id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          can_process: document.getElementById('type-can-process').checked,
           min_age: intOrNull('type-min-age'),
           max_age: intOrNull('type-max-age'),
           extendable_from: [...document.querySelectorAll('#type-extendable input:checked')].map(

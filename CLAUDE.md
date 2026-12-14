@@ -194,15 +194,16 @@ year it covers, valid to 31 December (never stored); it may be assigned to anyon
 some point of that year; an optional `transaction_id` (the payment, set and taken back by
 `/licenses/{id}/payment`) must point at a transaction with an entry on an `allows_licenses` account.
 A license is also *processed* and *delivered* (dates, `/licenses/{id}/progress`) and only a
-processed one makes somebody federated. A type has `can_process`: one the club processes starts as a
-request with the price of the type for that year (`license_type_prices`, one per calendar year; an
-extension costs the difference of the two prices of its year, so the type extended into is always
-dearer), frozen, any other is recorded as done with none; a type may limit the age (year of the
-license minus year of birth: adult 18+, Infantil 0–13, Juvenil 14–17). A person has one license per
-year of those the club processes (`can_process`; any number of the others); another is an
-*extension* of it (`extends_license_id`), allowed only along `license_type_extensions` (larger zone
-A < B < B1, larger coverage BASICA < PLUS, same age band). A due is one row per `(user, year)`,
-always tied to its transaction (`allows_dues` account), deleted with it; the first due of a person
+processed one makes somebody federated. A type the club processes (one with a price in some year;
+the API says `can_process`) starts as a request with the price of the type for that year
+(`license_type_prices`, one per calendar year; an extension costs the difference of the two prices
+of its year, so the type extended into is always dearer), frozen, any other is recorded as done with
+none; a type may limit the age (year of the license minus year of birth: adult 18+, Infantil 0–13,
+Juvenil 14–17). A person has one license per year of those the club processes (`can_process`; any
+number of the others); another is an *extension* of it (`extends_license_id`), allowed only along
+`license_type_extensions` (larger zone A < B < B1, larger coverage BASICA < PLUS, same age band). A
+due is one row per `(user, year)`, tied to its transaction (`allows_dues` account) and deleted with
+it, except one of an age band that costs 0 (`due_fees`), which has none; the first due of a person
 with no membership also opens the membership. A temporary leave hangs off the person and must fall
 inside one of their membership periods (checked in Go). Periods never overlap (an `EXCLUDE`
 constraint).

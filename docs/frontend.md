@@ -2781,9 +2781,9 @@ it — see [Accounting](backend-internals.md#accounting)).
   age is the one the person turns in the year of the due, and an amount changes what is asked
   from then on, not the dues already recorded.
 - Admin also has "Tipos de licencia y precios": the catalog with whether the club processes each
-  type, its ages, its prices by year (only the latest two, then "y N más", since the club has
-  prices for many years) and what it extends from. "Editar" opens a dialog (checkbox,
-  minimum and maximum age and the types it can be an extension of, saved together by `PUT
+  type (it does when it has a price), its ages, its prices by year (only the latest two, then "y N
+  más", since the club has prices for many years) and what it extends from. "Editar" opens a dialog
+  (minimum and maximum age and the types it can be an extension of, saved together by `PUT
   /license-types/{id}`) with, below, the prices: each one is its own request (`PUT` and `DELETE
   /license-types/{id}/prices/{year}`), made at once, so "Guardar" does not touch them; the list of
   prices there lists every year and scrolls. A price or an extension that would make a type

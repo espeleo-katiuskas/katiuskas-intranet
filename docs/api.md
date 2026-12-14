@@ -393,10 +393,10 @@ Directiva).
   - returns: 200 `License`
 - **GET** `/license-types` — *Admin*. Catalog of license types.
   - returns: 200 `[LicenseType]`
-- **PUT** `/license-types/{id}` — *Admin*. Whether the club can process the type, the ages it is
+- **PUT** `/license-types/{id}` — *Admin*. The ages it is
   for and the types that can be extended into it (`extendable_from` is replaced as a whole; one
   extended into must cost more than its origin in every year both have a price).
-  - body: `can_process`, `min_age`, `max_age`, `extendable_from`
+  - body: `min_age`, `max_age`, `extendable_from`
   - returns: 200 `LicenseType`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_age_range`, `self_extension`,
     `invalid_license_type`; 404 `not_found`; 409 `extension_not_dearer`

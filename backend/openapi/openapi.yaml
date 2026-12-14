@@ -1394,8 +1394,7 @@ paths:
     put:
       summary: Set what the club does with a license type
       description: >
-        Admin-only. Replaces whether the club can process the type
-        (can_process), the ages it is for (min_age and max_age, null = no
+        Admin-only. Replaces the ages the type is for (min_age and max_age, null = no
         limit on that side; measured as the year of the license minus the
         year of birth) and the types that can be extended into it
         (extendable_from: send the full list, an empty one clears it; a type
@@ -1412,7 +1411,6 @@ paths:
             schema:
               type: object
               properties:
-                can_process: { type: boolean }
                 min_age: { type: integer, nullable: true }
                 max_age: { type: integer, nullable: true }
                 extendable_from: { type: array, items: { type: integer } }
@@ -6721,7 +6719,7 @@ components:
             a license with this type requires other_detail.
         can_process:
           type: boolean
-          description: Whether the club can process ("tramitar") licenses of this type.
+          description: Whether the club processes ("tramitar") licenses of this type, which it does when the type has a price in some year.
         min_age: { type: integer, nullable: true, description: "Youngest age the type is for: the year of the license minus the year of birth. Null = no limit." }
         max_age: { type: integer, nullable: true, description: Oldest age the type is for. Null = no limit. }
         prices:

@@ -24,8 +24,9 @@ import "time"
 // deploy.
 //
 // CanProcess says whether the club itself can process ("tramitar") the
-// type. Its price is set for each calendar year (Prices), the one of the
-// year the license covers. MinAge and MaxAge, when set, bound the age the
+// type: it does when the type has a price (Prices) in some year, so it is
+// worked out and not stored. The price is set for each calendar year, the
+// one of the year the license covers. MinAge and MaxAge, when set, bound the age the
 // person reaches in that year (the year minus the year of birth).
 // ExtendableFrom lists the types whose license can be extended
 // ("ampliación") into this one.
@@ -57,10 +58,9 @@ func (t LicenseType) PriceFor(year int) (float64, bool) {
 }
 
 // UpdateTypeInput replaces what the club decides about a catalog type
-// apart from its prices: whether it can process it, the ages it is for
-// and which types can be extended into it.
+// apart from its prices: the ages it is for and which types can be
+// extended into it.
 type UpdateTypeInput struct {
-	CanProcess     bool
 	MinAge, MaxAge *int
 	ExtendableFrom []int64
 }
