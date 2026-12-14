@@ -1147,4 +1147,25 @@ func TestListDuesForYearSeparatesPaidFromOwed(t *testing.T) {
 	if len(got.Years) < 2 || got.Years[0] < got.Years[1] {
 		t.Errorf("years should be newest first: %v", got.Years)
 	}
+	// Members are everybody who was one at some moment of the year, also who left during it.
+	inYear := func(year int) map[string]bool {
+		r, err := repo.ListDuesForYear(ctx, year)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := map[string]bool{}
+		for _, login := range r.Members {
+			set[login] = true
+		}
+		return set
+	}
+	if m := inYear(2025); !m[paidPerson.Login] || !m[owing.Login] || !m[left.Login] || m[outsider.Login] {
+		t.Errorf("unexpected members of 2025: %v", got.Members)
+	}
+	if m := inYear(2026); !m[paidPerson.Login] || m[left.Login] {
+		t.Errorf("who left in 2025 is not a member of 2026: %v", m)
+	}
+	if m := inYear(2019); m[paidPerson.Login] {
+		t.Errorf("nobody was a member in 2019 yet: %v", m)
+	}
 }

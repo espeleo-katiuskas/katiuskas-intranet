@@ -6646,6 +6646,7 @@ components:
       type: object
       properties:
         years: { type: array, items: { type: integer }, description: "The years that have any due, newest first." }
+        members: { type: array, items: { type: string }, description: "Logins of everybody who was a member at some moment of the year, by name." }
         paid: { type: array, items: { $ref: "#/components/schemas/Due" } }
         unpaid:
           type: array

@@ -331,7 +331,8 @@ Directiva).
   - errors: 400 `invalid_year`; 404 `not_found`
 - **GET** `/dues` — *Admin or board*. The dues paid for a year and who still owes it: the people who
   are a member on the last day of the year (today, if it has not come yet) and have no due for it.
-  Also the years that have dues, newest first.
+  Also who was a member at some moment of the year (`members`, by name) and the years that have
+  dues, newest first.
   - query: `year` (default: this one)
   - returns: 200 `YearDues`
   - errors: 400 `invalid_year`
@@ -1784,6 +1785,7 @@ Nested fields:
 | Field | Type |
 |---|---|
 | `years` | `[integer]` |
+| `members` | `[string]` (logins of who was a member at some moment of the year) |
 | `paid` | `[Due]` |
 | `unpaid` | `[{ user_login, amount }]` (`amount`: what the due costs for the person, `null` if no band) |
 

@@ -101,7 +101,9 @@ function render() {
   summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota.`;
 }
 
+// Only people who were members at some moment of the year are listed, whatever else they have.
 function merge(dues, list) {
+  const members = new Set(dues.members);
   const byLogin = new Map();
   const get = (login) => {
     if (!byLogin.has(login)) {
@@ -109,11 +111,14 @@ function merge(dues, list) {
     }
     return byLogin.get(login);
   };
-  for (const d of dues.paid) {
+  for (const d of dues.paid.filter((x) => members.has(x.user_login))) {
     Object.assign(get(d.user_login), { due: 'paid', paidAt: d.paid_at, free: !d.transaction_id });
   }
   for (const u of dues.unpaid) Object.assign(get(u.user_login), { due: 'owed', fee: u.amount });
-  for (const l of list) get(l.user_login).licenses.push(l);
+  for (const l of list.filter((x) => members.has(x.user_login))) {
+    get(l.user_login).licenses.push(l);
+  }
+  for (const login of members) get(login);
   return [...byLogin.values()].sort((a, b) =>
     personName(a.login).localeCompare(personName(b.login), 'es'),
   );
@@ -134,14 +139,16 @@ async function load() {
   }
 }
 
-// The years offered are the ones that have dues or licenses, plus this one and the next (a license
-// asked for in December covers the following year).
+// The years offered are all of them from the one before the first due or license on record to this
+// one, or the next one in December (a license asked for then covers the following year).
 async function loadYears() {
-  const now = new Date().getFullYear();
+  const today = new Date();
+  const now = today.getFullYear();
   const [all, dues] = await Promise.all([apiFetch('/licenses'), apiFetch('/dues')]);
-  const years = [...new Set([now + 1, now, ...all.map((l) => l.year), ...dues.years])].sort(
-    (a, b) => b - a,
-  );
+  const first = Math.min(now, ...all.map((l) => l.year), ...dues.years) - 1;
+  const last = today.getMonth() === 11 ? now + 1 : now;
+  const years = [];
+  for (let y = last; y >= first; y--) years.push(y);
   yearSelect.innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join('');
   yearSelect.value = String(now);
 }

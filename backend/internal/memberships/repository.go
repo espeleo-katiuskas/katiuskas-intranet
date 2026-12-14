@@ -609,9 +609,34 @@ func (r *Repository) ListDuesForUser(ctx context.Context, userID int64) ([]Due, 
 
 // ListDuesForYear returns the dues paid for a year, each with its person's login and PaidAt, ordered
 // by the person's name, and the people who owe it: those who are a member on the last day of the
-// year (today, if that has not come yet) and have no due for it. Also the years that have dues.
+// year (today, if that has not come yet) and have no due for it. Also the people who were members
+// at some moment of the year and the years that have dues.
 func (r *Repository) ListDuesForYear(ctx context.Context, year int) (YearDues, error) {
-	result := YearDues{Years: []int{}, Paid: []Due{}, Unpaid: []UnpaidDue{}}
+	result := YearDues{Years: []int{}, Members: []string{}, Paid: []Due{}, Unpaid: []UnpaidDue{}}
+
+	members, err := r.pool.Query(ctx, `
+		SELECT u.login FROM users u
+		WHERE EXISTS (
+			SELECT 1 FROM memberships m
+			WHERE m.user_id = u.id AND m.period && daterange(make_date($1, 1, 1), make_date($1 + 1, 1, 1))
+		)
+		ORDER BY u.first_name, u.last_name, u.id
+	`, year)
+	if err != nil {
+		return result, err
+	}
+	defer members.Close()
+	for members.Next() {
+		var login string
+		if err := members.Scan(&login); err != nil {
+			return result, err
+		}
+		result.Members = append(result.Members, login)
+	}
+	if err := members.Err(); err != nil {
+		return result, err
+	}
+	members.Close()
 
 	years, err := r.pool.Query(ctx, `SELECT DISTINCT year FROM membership_dues ORDER BY year DESC`)
 	if err != nil {

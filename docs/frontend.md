@@ -2749,17 +2749,18 @@ it — see [Accounting](backend-internals.md#accounting)).
 
 - `/cuotas` (`cuotas.html`, `js/cuotas.js`) is one list of the annual dues and the federative
   licenses of a year, for admin and board (`requireAnyRole`; the sidebar link "Cuotas" for both).
-  The year is a select at the top (this one by default; the years are those that have dues or
-  licenses plus this one and the next; there is no "all years", which with decades of data would
-  be a very long table).
-- It has a row for each person and license of the year, by name: the person (a link to `/socio`),
-  the year, the due (the day it was paid; "Exenta" for one of an age band that costs nothing;
-  "Por pagar" with its amount if the person owes it, "Sin cuota" if what they owe is 0 €; a dash
-  if they neither paid nor owe it), and, if they have a license, which one (a badge "ampliación"
-  on an extension), the day it was paid (or "Por pagar" with its price), processed and delivered
-  ("Pendiente" until then). Somebody with two licenses has two rows; somebody with none has one
-  with dashes. It is built in the browser from `GET /dues?year=` (who has paid and who owes) and
-  `GET /licenses?year=`.
+  The year is a select at the top (this one by default; every year from the one before the first
+  due or license on record to this one, or the next one in December; there is no "all years", which
+  with decades of data would be a very long table).
+- It has a row for each person who was a member at some moment of the year (`members` of `GET
+  /dues`) and for each license of theirs, by name; dues and licenses of somebody who was not are not
+  shown. Each row has the person (a link to `/socio`), the year, the due (the day it was paid;
+  "Exenta" for one of an age band that costs nothing; "Por pagar" with its amount if the person owes
+  it, "Sin cuota" if what they owe is 0 €; a dash if they neither paid nor owe it), and, if they
+  have a license, which one (a badge "ampliación" on an extension), the day it was paid (or "Por
+  pagar" with its price), processed and delivered ("Pendiente" until then). Somebody with two
+  licenses has two rows; somebody with none has one with dashes. It is built in the browser from
+  `GET /dues?year=` (who has paid and who owes) and `GET /licenses?year=`.
 - "Mostrar" filters the rows: todos, socios sin pagar la cuota, con la cuota pagada y sin licencia
   (nobody who has any license of the year, with a price or not), con la licencia pagada y sin
   tramitar, and con la licencia tramitada y sin entregar; the last two keep only licenses that
