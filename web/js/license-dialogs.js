@@ -4,6 +4,12 @@
 // first time they are opened, so no page has to carry their markup.
 import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from './api.js';
 import { initModal, openModal } from './modal.js';
+import {
+  accountOptions,
+  loadPaymentAccounts,
+  rememberAccount,
+  rememberedAccount,
+} from './payment-accounts.js';
 
 // "pagada, tramitada, por entregar": the three things a license of the club goes through, which are
 // recorded apart. A license the club did not collect and that is already done says nothing.
@@ -110,28 +116,6 @@ export function openLicenseProgressDialog(license, { who = '', onSaved } = {}) {
 // from its transaction in Contabilidad instead. "Quitar el pago" takes it back and leaves the
 // transaction where it is.
 const LAST_ACCOUNT_KEY = 'katiuskas:license-account';
-let accounts = null;
-
-async function loadAccounts() {
-  if (accounts) return accounts;
-  const all = await apiFetch('/accounts');
-  const groups = new Set(all.map((a) => a.parent_id));
-  const leaves = all.filter((a) => !a.hidden && !groups.has(a.id));
-  accounts = {
-    assets: leaves.filter((a) => a.effective_type === 'asset'),
-    licenses: leaves.filter((a) => a.allows_licenses && a.effective_type === 'income'),
-  };
-  return accounts;
-}
-
-function options(list, selected) {
-  return list
-    .map(
-      (a) =>
-        `<option value="${a.id}"${String(a.id) === selected ? ' selected' : ''}>${escapeHtml(a.name)}</option>`,
-    )
-    .join('');
-}
 
 export async function openLicensePaymentDialog(license, { who = '', onSaved } = {}) {
   const dialog = dialogFor(
@@ -179,20 +163,17 @@ export async function openLicensePaymentDialog(license, { who = '', onSaved } = 
   if (!license.paid) {
     let found;
     try {
-      found = await loadAccounts();
+      found = await loadPaymentAccounts();
     } catch (err) {
       showError(err.message);
       return;
     }
-    let remembered = null;
-    try {
-      remembered = localStorage.getItem(LAST_ACCOUNT_KEY);
-    } catch {
-      // no storage: nothing is remembered
-    }
-    dialog.querySelector('#lpay-account').innerHTML = options(found.assets, remembered);
+    dialog.querySelector('#lpay-account').innerHTML = accountOptions(
+      found.assets,
+      rememberedAccount(LAST_ACCOUNT_KEY),
+    );
     dialog.querySelector('#lpay-date').value = new Date().toLocaleDateString('sv-SE');
-    dialog.querySelector('#lpay-income').innerHTML = options(found.licenses);
+    dialog.querySelector('#lpay-income').innerHTML = accountOptions(found.licenses);
     dialog.querySelector('[data-income-field]').hidden = found.licenses.length < 2;
     const missing = found.assets.length === 0 || found.licenses.length === 0;
     save.disabled = missing;
@@ -222,11 +203,7 @@ export async function openLicensePaymentDialog(license, { who = '', onSaved } = 
   }
   save.onclick = () => {
     const account = dialog.querySelector('#lpay-account').value;
-    try {
-      localStorage.setItem(LAST_ACCOUNT_KEY, account);
-    } catch {
-      // no storage: nothing is remembered
-    }
+    rememberAccount(LAST_ACCOUNT_KEY, account);
     const incomeField = dialog.querySelector('[data-income-field]');
     send(
       'PUT',

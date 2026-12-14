@@ -103,9 +103,11 @@ type Due struct {
 	UserID int64 `json:"-"`
 	// UserLogin is filled in by the handler, the same as License.UserLogin
 	// — every route here is scoped under a known /users/{login}.
-	UserLogin     string    `json:"user_login"`
-	Year          int       `json:"year"`
-	TransactionID int64     `json:"transaction_id"`
+	UserLogin string `json:"user_login"`
+	Year      int    `json:"year"`
+	// TransactionID is the transaction that recorded the payment; nil (and omitted) for a due of an
+	// age band that costs nothing, which has no payment.
+	TransactionID *int64    `json:"transaction_id,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	// PaidAt is when the payment actually happened — its transaction's
 	// occurred_at, which is not CreatedAt (when the due was recorded:
@@ -126,6 +128,32 @@ type CreateDueInput struct {
 // UnpaidDue is a person who owes the due of a year and has not paid it.
 type UnpaidDue struct {
 	UserLogin string `json:"user_login"`
+	// Amount is what the due costs for that person's age, nil if no age band covers it.
+	Amount *float64 `json:"amount"`
+}
+
+// DueFee is what the annual due costs for the ages from MinAge to MaxAge (nil: and over), counting
+// the age somebody turns in the year the due covers.
+type DueFee struct {
+	ID     int64   `json:"id"`
+	MinAge int     `json:"min_age"`
+	MaxAge *int    `json:"max_age"`
+	Amount float64 `json:"amount"`
+}
+
+// DueFeeInput is the data of a band, for creating or replacing one.
+type DueFeeInput struct {
+	MinAge int
+	MaxAge *int
+	Amount float64
+}
+
+// PersonDueFee is what a person owes for the due of a year: their age that year and the amount of
+// the band that covers it (nil if none does).
+type PersonDueFee struct {
+	Year   int      `json:"year"`
+	Age    int      `json:"age"`
+	Amount *float64 `json:"amount"`
 }
 
 // YearDues is what GET /dues says about one year: the dues paid for it, the people who were members

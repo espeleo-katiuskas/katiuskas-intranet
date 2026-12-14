@@ -294,11 +294,41 @@ Directiva).
   with the payment date.
   - returns: 200 `[Due]`
 - **POST** `/users/{login}/dues` — *Admin*. Registers an annual due tied to the transaction that
-  collected it. If the person had no joining at all, it also opens one.
-  - body: `year*`, `transaction_id*`, `start_date`
+  collected it, in either of two ways: with `transaction_id`, one already in the accounting, or
+  with `account_id` (the asset account the money went into) and `amount`, which makes the API
+  record the transaction too — the amount goes into that account and out of the income account
+  that accepts dues (`income_account_id` says which when several do), on `occurred_on` (today by
+  default), all or nothing. Exactly one of the two. If the person had no joining at all, it also
+  opens one, starting on `start_date` (the day of the payment, with `account_id`).
+  - body: `year*`, `transaction_id`, or `account_id`, `amount`, `income_account_id`,
+    `occurred_on`; `start_date`. Without `amount` the due costs what the age band says (the age
+    the person turns that year; see `/due-fees`); if that is 0, or `amount` is 0, nothing is paid:
+    the due is recorded with no transaction and no `account_id` is needed
   - returns: 201 `Due`
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `start_date_required`,
-    `unknown_transaction`; 409 `due_already_recorded`, `transaction_not_for_dues`
+    `unknown_transaction`, `invalid_amount`, `account_required`, `unknown_account`,
+    `account_not_asset`; 409 `due_already_recorded`, `transaction_not_for_dues`,
+    `no_fee_for_age`, `no_dues_account`, `income_account_required`, `not_a_dues_account`,
+    `account_has_children`
+- **GET** `/due-fees` — *Admin or board*. The bands of the annual due: what it costs by age.
+  - returns: 200 `[DueFee]`
+- **POST** `/due-fees` — *Admin*. Adds a band.
+  - body: `min_age*`, `max_age` (empty: and over), `amount*`
+  - returns: 201 `DueFee`
+  - errors: 400 `invalid_body`, `missing_fields`, `invalid_age_range`, `invalid_fee`;
+    409 `overlapping_ages`
+- **PUT** `/due-fees/{id}` — *Admin*. Replaces a band.
+  - body: `min_age*`, `max_age`, `amount*`
+  - returns: 200 `DueFee`
+  - errors: as `POST`; 400 `invalid_id`; 404 `not_found`
+- **DELETE** `/due-fees/{id}` — *Admin*. Deletes a band.
+  - returns: 204
+  - errors: 400 `invalid_id`; 404 `not_found`
+- **GET** `/users/{login}/due-fee` — *Admin or board*. What the person owes for the due of a year:
+  their age that year and the amount of the band that covers it (`null` if none does).
+  - query: `year` (default: this one)
+  - returns: 200 `PersonDueFee`
+  - errors: 400 `invalid_year`; 404 `not_found`
 - **GET** `/dues` — *Admin or board*. The dues paid for a year and who still owes it: the people who
   are a member on the last day of the year (today, if it has not come yet) and have no due for it.
   Also the years that have dues, newest first.
@@ -1728,9 +1758,26 @@ Nested fields:
 | `id` | integer |
 | `user_login` | text |
 | `year` | integer |
-| `transaction_id` | integer |
+| `transaction_id` | integer (absent for a due that cost nothing) |
 | `created_at` | datetime |
 | `paid_at` | datetime |
+
+### `DueFee`
+
+| Field | Type |
+|---|---|
+| `id` | integer |
+| `min_age` | integer |
+| `max_age` | integer (`null`: and over) |
+| `amount` | number |
+
+### `PersonDueFee`
+
+| Field | Type |
+|---|---|
+| `year` | integer |
+| `age` | integer |
+| `amount` | number (`null` if no band covers the age) |
 
 ### `YearDues`
 
@@ -1738,7 +1785,7 @@ Nested fields:
 |---|---|
 | `years` | `[integer]` |
 | `paid` | `[Due]` |
-| `unpaid` | `[{ user_login }]` |
+| `unpaid` | `[{ user_login, amount }]` (`amount`: what the due costs for the person, `null` if no band) |
 
 ### `LicenseType`
 

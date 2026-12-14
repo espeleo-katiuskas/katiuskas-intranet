@@ -107,7 +107,14 @@ const texts = {
   license_already_paid: 'Esta licencia ya está pagada: quita antes el pago.',
   no_license_account:
     'No hay ninguna cuenta de ingresos marcada para licencias (se marca al editar la cuenta, en Contabilidad).',
-  income_account_required: 'Hay varias cuentas para licencias: indica en cuál se ingresa.',
+  income_account_required:
+    'Hay varias cuentas de ingresos que lo admiten: indica en cuál se ingresa.',
+  invalid_fee: 'La cuota no puede ser negativa.',
+  overlapping_ages: 'Las edades de esta franja se solapan con las de otra.',
+  no_fee_for_age: 'Ninguna franja de edad cubre a esta persona: indica el importe de la cuota.',
+  no_dues_account:
+    'No hay ninguna cuenta de ingresos marcada para cuotas (se marca al editar la cuenta, en Contabilidad).',
+  not_a_dues_account: 'La cuenta de ingresos elegida no admite cuotas.',
   not_a_license_account: 'La cuenta de ingresos elegida no admite licencias.',
   nothing_to_pay: 'Esta licencia no tiene precio: el club no la ha cobrado.',
   license_has_extension: 'Esta licencia tiene una ampliación: bórrala antes.',

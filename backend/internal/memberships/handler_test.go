@@ -1081,3 +1081,193 @@ func TestListDuesForYearIsForAdminAndBoard(t *testing.T) {
 		t.Errorf("the year is optional, got %d", rec.Code)
 	}
 }
+
+// TestHandlerCreateDueRecordsThePayment covers paying a due without an existing transaction: the
+// API writes the transaction (the amount into the asset account, out of the income one), the due
+// points at it, and a person with no membership gets one starting on the day of the payment.
+func TestHandlerCreateDueRecordsThePayment(t *testing.T) {
+	mux, resolver, tx := newHandlerTestServer(t)
+	target := testutil.InsertUser(t, tx, "")
+	adminToken := testutil.TokenFor(resolver, 1, "admin")
+	cash, income := testutil.DuesAccounts(t, tx)
+	path := fmt.Sprintf("/api/v1/users/%s/dues", target.Login)
+
+	rec := doRequest(mux, http.MethodPost, path, adminToken,
+		map[string]any{"year": 2026, "account_id": cash, "amount": 40, "occurred_on": "2026-02-03"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var due memberships.Due
+	if err := json.Unmarshal(rec.Body.Bytes(), &due); err != nil {
+		t.Fatal(err)
+	}
+	var cashAmount, incomeAmount float64
+	var occurred time.Time
+	if err := tx.QueryRow(context.Background(), `
+		SELECT t.occurred_at,
+			(SELECT amount FROM transaction_entries WHERE transaction_id = t.id AND account_id = $2),
+			(SELECT amount FROM transaction_entries WHERE transaction_id = t.id AND account_id = $3)
+		FROM transactions t WHERE t.id = $1`, due.TransactionID, cash, income).Scan(&occurred, &cashAmount, &incomeAmount); err != nil {
+		t.Fatal(err)
+	}
+	if cashAmount != 40 || incomeAmount != -40 || occurred.Format("2006-01-02") != "2026-02-03" {
+		t.Errorf("unexpected transaction: %v %v %v", occurred, cashAmount, incomeAmount)
+	}
+	var start time.Time
+	if err := tx.QueryRow(context.Background(), `SELECT start_date FROM memberships WHERE user_id = $1`, target.ID).Scan(&start); err != nil || start.Format("2006-01-02") != "2026-02-03" {
+		t.Errorf("expected a membership from the payment day, got %v (%v)", start, err)
+	}
+
+	// The same year again is refused and leaves no second transaction.
+	var before int
+	_ = tx.QueryRow(context.Background(), `SELECT count(*) FROM transactions`).Scan(&before)
+	if rec := doRequest(mux, http.MethodPost, path, adminToken,
+		map[string]any{"year": 2026, "account_id": cash, "amount": 40}); rec.Code != http.StatusConflict {
+		t.Errorf("expected 409 due_already_recorded, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var after int
+	_ = tx.QueryRow(context.Background(), `SELECT count(*) FROM transactions`).Scan(&after)
+	if after != before {
+		t.Errorf("a refused due left a transaction behind: %d -> %d", before, after)
+	}
+}
+
+func TestHandlerCreateDuePaymentRules(t *testing.T) {
+	mux, resolver, tx := newHandlerTestServer(t)
+	target := testutil.InsertUser(t, tx, "")
+	adminToken := testutil.TokenFor(resolver, 1, "admin")
+	cash, income := testutil.DuesAccounts(t, tx)
+	path := fmt.Sprintf("/api/v1/users/%s/dues", target.Login)
+
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want int
+	}{
+		"both ways":         {map[string]any{"year": 2026, "account_id": cash, "amount": 40, "transaction_id": 1}, http.StatusBadRequest},
+		"negative amount":   {map[string]any{"year": 2026, "account_id": cash, "amount": -1}, http.StatusBadRequest},
+		"no account":        {map[string]any{"year": 2026, "amount": 40}, http.StatusBadRequest},
+		"unknown account":   {map[string]any{"year": 2026, "account_id": 999999999, "amount": 40}, http.StatusBadRequest},
+		"not an asset":      {map[string]any{"year": 2026, "account_id": income, "amount": 40}, http.StatusBadRequest},
+		"not a dues income": {map[string]any{"year": 2026, "account_id": cash, "amount": 40, "income_account_id": cash}, http.StatusConflict},
+	} {
+		if rec := doRequest(mux, http.MethodPost, path, adminToken, tc.body); rec.Code != tc.want {
+			t.Errorf("%s: expected %d, got %d: %s", name, tc.want, rec.Code, rec.Body.String())
+		}
+	}
+	var second int64
+	if err := tx.QueryRow(context.Background(), `INSERT INTO accounts (name, code, type, allows_dues, position) VALUES ('B','TEST-DUES-2','income',true,2) RETURNING id`).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doRequest(mux, http.MethodPost, path, adminToken,
+		map[string]any{"year": 2026, "account_id": cash, "amount": 40}); rec.Code != http.StatusConflict {
+		t.Errorf("several dues accounts must ask for income_account_id (409), got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(mux, http.MethodPost, path, adminToken,
+		map[string]any{"year": 2026, "account_id": cash, "amount": 40, "income_account_id": second}); rec.Code != http.StatusCreated {
+		t.Errorf("naming the income account: expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestDueFeesByAge covers the amount of a due, which depends on the age the person turns in the year
+// it covers: it is the default when no amount is sent, and a band that costs nothing records the due
+// with no transaction and no account.
+func TestDueFeesByAge(t *testing.T) {
+	mux, resolver, tx := newHandlerTestServer(t)
+	adminToken := testutil.TokenFor(resolver, 1, "admin")
+	cash, _ := testutil.DuesAccounts(t, tx)
+	ctx := context.Background()
+
+	// The seeded bands: 0-10 free, 11-13 10 €, 14-17 20 €, 18 and over 50 €.
+	person := func(birthYear int) testutil.TestUser {
+		u := testutil.InsertUser(t, tx, "")
+		if _, err := tx.Exec(ctx, `UPDATE users SET birth_date = make_date($2, 6, 1) WHERE id = $1`, u.ID, birthYear); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	for _, tc := range []struct {
+		age  int
+		want float64
+	}{{0, 0}, {10, 0}, {11, 10}, {13, 10}, {14, 20}, {17, 20}, {18, 50}, {70, 50}} {
+		u := person(2026 - tc.age)
+		rec := doRequest(mux, http.MethodGet, fmt.Sprintf("/api/v1/users/%s/due-fee?year=2026", u.Login), adminToken, nil)
+		var fee memberships.PersonDueFee
+		_ = json.Unmarshal(rec.Body.Bytes(), &fee)
+		if rec.Code != http.StatusOK || fee.Amount == nil || *fee.Amount != tc.want || fee.Age != tc.age {
+			t.Errorf("age %d: got %d %+v, want %v", tc.age, rec.Code, fee, tc.want)
+		}
+	}
+
+	// With no amount, the due costs what the band says and the payment is recorded.
+	teen := person(2026 - 15)
+	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/dues", teen.Login), adminToken,
+		map[string]any{"year": 2026, "account_id": cash})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var due memberships.Due
+	_ = json.Unmarshal(rec.Body.Bytes(), &due)
+	var amount float64
+	if err := tx.QueryRow(ctx, `SELECT amount FROM transaction_entries WHERE transaction_id = $1 AND account_id = $2`, due.TransactionID, cash).Scan(&amount); err != nil || amount != 20 {
+		t.Errorf("expected the 20 € of the band, got %v (%v)", amount, err)
+	}
+
+	// A child pays nothing: the due is recorded with no transaction, and it counts as paid.
+	child := person(2026 - 6)
+	rec = doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/dues", child.Login), adminToken,
+		map[string]any{"year": 2026})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for a free due, got %d: %s", rec.Code, rec.Body.String())
+	}
+	due = memberships.Due{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &due)
+	if due.TransactionID != nil {
+		t.Errorf("a free due has no transaction, got %v", *due.TransactionID)
+	}
+	rec = doRequest(mux, http.MethodGet, fmt.Sprintf("/api/v1/users/%s/dues", child.Login), adminToken, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"year":2026`) {
+		t.Errorf("the free due should be listed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDueFeeBandsAreManagedByAdmin(t *testing.T) {
+	mux, resolver, _ := newHandlerTestServer(t)
+	admin := testutil.TokenFor(resolver, 1, "admin")
+	board := testutil.TokenFor(resolver, 1, "board")
+
+	if rec := doRequest(mux, http.MethodGet, "/api/v1/due-fees", board, nil); rec.Code != http.StatusOK {
+		t.Errorf("board reads the bands, got %d", rec.Code)
+	}
+	if rec := doRequest(mux, http.MethodPost, "/api/v1/due-fees", board, map[string]any{"min_age": 0, "amount": 1}); rec.Code != http.StatusForbidden {
+		t.Errorf("board cannot create a band, got %d", rec.Code)
+	}
+	// Overlaps the seeded 18-and-over band.
+	if rec := doRequest(mux, http.MethodPost, "/api/v1/due-fees", admin, map[string]any{"min_age": 60, "max_age": 70, "amount": 30}); rec.Code != http.StatusConflict {
+		t.Errorf("an overlapping band must be 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(mux, http.MethodPost, "/api/v1/due-fees", admin, map[string]any{"min_age": 20, "max_age": 10, "amount": 30}); rec.Code != http.StatusBadRequest {
+		t.Errorf("a maximum below the minimum must be 400, got %d", rec.Code)
+	}
+	if rec := doRequest(mux, http.MethodPost, "/api/v1/due-fees", admin, map[string]any{"min_age": 0, "amount": -3}); rec.Code != http.StatusBadRequest {
+		t.Errorf("a negative amount must be 400, got %d", rec.Code)
+	}
+
+	// Free the top band, then add a new one in its place and change its amount.
+	var list []memberships.DueFee
+	rec := doRequest(mux, http.MethodGet, "/api/v1/due-fees", admin, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	top := list[len(list)-1]
+	if top.MinAge != 18 || top.MaxAge != nil {
+		t.Fatalf("unexpected top band %+v", top)
+	}
+	rec = doRequest(mux, http.MethodPut, fmt.Sprintf("/api/v1/due-fees/%d", top.ID), admin, map[string]any{"min_age": 18, "max_age": 64, "amount": 55})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(mux, http.MethodPost, "/api/v1/due-fees", admin, map[string]any{"min_age": 65, "amount": 25}); rec.Code != http.StatusCreated {
+		t.Errorf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(mux, http.MethodDelete, "/api/v1/due-fees/999999999", admin, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("deleting an unknown band must be 404, got %d", rec.Code)
+	}
+}

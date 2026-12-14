@@ -2,31 +2,44 @@
 // when the annual due was paid and, if they have a license, which one and when it was paid,
 // processed and delivered. The dues come from GET /dues and the licenses from GET /licenses; the
 // "Mostrar" filter picks what is still to do. An admin changes a license from its row ("Tramitación",
-// "Pago"); a due is registered from its transaction in /cuenta.
+// "Pago"), and from the row of a person records their due ("Cuota") or adds a license ("+ Licencia").
 import { apiFetch, escapeHtml, formatCurrency, formatDate, showError } from './api.js';
+import { openDueDialog } from './due-dialog.js';
+import './due-fees.js';
+import { openAddLicenseDialog } from './license-add-dialog.js';
 import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
-import { isAdminPage as isAdmin, personName } from './licenses.js';
+import { isAdminPage as isAdmin, licenseTypes, personName } from './licenses.js';
 
 const yearSelect = document.getElementById('year-select');
 const filterSelect = document.getElementById('filter-select');
 const body = document.getElementById('fees-body');
 const summary = document.getElementById('summary');
 
-let people = []; // { login, due: 'paid' | 'owed' | null, paidAt, licenses: [] }, by name
+let people = []; // { login, due: 'paid' | 'owed' | null, paidAt, free, fee, licenses: [] }, by name
 let licenses = [];
 
 // What each filter asks of a row (a person with one of their licenses, or with none).
 const FILTERS = {
-  'unpaid-due': (p) => p.due === 'owed',
+  'unpaid-due': (p) => owes(p),
   'no-license': (p, l) => p.due === 'paid' && !l,
   unprocessed: (_p, l) => l?.price != null && l.paid && !l.processed_on,
   undelivered: (_p, l) => l?.price != null && l.processed_on && !l.delivered_on,
 };
 
+// Who has to pay: a member with no due for the year whose age band costs something (one that costs
+// nothing is not asked for money, only recorded).
+function owes(p) {
+  return p.due === 'owed' && p.fee !== 0;
+}
+
 function dueCell(p) {
-  if (p.due === 'paid') return p.paidAt ? formatDate(p.paidAt) : 'Pagada';
-  if (p.due === 'owed') return '<span class="badge">Por pagar</span>';
-  return '—';
+  if (p.due === 'paid') {
+    if (p.free) return 'Exenta';
+    return p.paidAt ? formatDate(p.paidAt) : 'Pagada';
+  }
+  if (p.due !== 'owed') return '—';
+  if (p.fee === 0) return '<span class="badge">Sin cuota</span>';
+  return `<span class="badge">Por pagar</span>${p.fee == null ? '' : ` ${escapeHtml(formatCurrency(p.fee))}`}`;
 }
 
 function licensePayment(l) {
@@ -35,24 +48,36 @@ function licensePayment(l) {
   return `<span class="badge">Por pagar</span> ${escapeHtml(formatCurrency(l.price))}`;
 }
 
-function rowHtml(p, l) {
+// The buttons that are about the person and not about one license: shown on the first row of each
+// person, so somebody with two licenses does not get them twice.
+function personButtons(p) {
+  const login = escapeHtml(p.login);
+  return `<div>
+    ${p.due === 'paid' ? '' : `<button type="button" class="btn btn-secondary btn-small" data-due="${login}">Cuota</button>`}
+    <button type="button" class="btn btn-secondary btn-small" data-add-license="${login}">+ Licencia</button>
+  </div>`;
+}
+
+function licenseButtons(l) {
+  return `<div>
+    <button type="button" class="btn btn-secondary btn-small" data-progress="${l.id}">Tramitación</button>
+    ${l.price == null && !l.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
+  </div>`;
+}
+
+function rowHtml(p, l, first) {
   const person = `<td><a href="/socio?login=${encodeURIComponent(p.login)}">${escapeHtml(personName(p.login))}</a></td>`;
   const common = `${person}<td>${yearSelect.value}</td><td class="nowrap">${dueCell(p)}</td>`;
-  if (!l)
-    return `<tr>${common}<td>—</td><td>—</td><td>—</td><td>—</td>${isAdmin ? '<td></td>' : ''}</tr>`;
+  const actions = isAdmin
+    ? `<td class="row-actions">${first ? personButtons(p) : ''}${l ? licenseButtons(l) : ''}</td>`
+    : '';
+  if (!l) return `<tr>${common}<td>—</td><td>—</td><td>—</td><td>—</td>${actions}</tr>`;
   return `<tr>${common}
     <td>${escapeHtml(l.type)}${l.extends_license_id ? ' <span class="badge">ampliación</span>' : ''}</td>
     <td class="nowrap">${licensePayment(l)}</td>
     <td class="nowrap">${l.processed_on ? formatDate(l.processed_on) : '<span class="badge">Pendiente</span>'}</td>
     <td class="nowrap">${l.delivered_on ? formatDate(l.delivered_on) : l.processed_on ? '<span class="badge">Pendiente</span>' : '—'}</td>
-    ${
-      isAdmin
-        ? `<td class="nowrap">
-            <button type="button" class="btn btn-secondary btn-small" data-progress="${l.id}">Tramitación</button>
-            ${l.price == null && !l.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
-          </td>`
-        : ''
-    }
+    ${actions}
   </tr>`;
 }
 
@@ -60,27 +85,34 @@ function render() {
   const keep = FILTERS[filterSelect.value];
   const rows = [];
   for (const p of people) {
-    if (p.licenses.length === 0) {
-      if (!keep || keep(p, null)) rows.push(rowHtml(p, null));
-      continue;
+    // A person's own buttons go on the first row that is shown, whatever the filter hides.
+    let first = true;
+    const candidates = p.licenses.length === 0 ? [null] : p.licenses;
+    for (const l of candidates) {
+      if (keep && !keep(p, l)) continue;
+      rows.push(rowHtml(p, l, first));
+      first = false;
     }
-    for (const l of p.licenses) if (!keep || keep(p, l)) rows.push(rowHtml(p, l));
   }
   body.innerHTML = rows.length
     ? rows.join('')
     : `<tr><td colspan="${isAdmin ? 8 : 7}">No hay nadie con este filtro.</td></tr>`;
-  const owed = people.filter((p) => p.due === 'owed').length;
+  const owed = people.filter(owes).length;
   summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota.`;
 }
 
 function merge(dues, list) {
   const byLogin = new Map();
   const get = (login) => {
-    if (!byLogin.has(login)) byLogin.set(login, { login, due: null, paidAt: null, licenses: [] });
+    if (!byLogin.has(login)) {
+      byLogin.set(login, { login, due: null, paidAt: null, free: false, fee: null, licenses: [] });
+    }
     return byLogin.get(login);
   };
-  for (const d of dues.paid) Object.assign(get(d.user_login), { due: 'paid', paidAt: d.paid_at });
-  for (const u of dues.unpaid) get(u.user_login).due = 'owed';
+  for (const d of dues.paid) {
+    Object.assign(get(d.user_login), { due: 'paid', paidAt: d.paid_at, free: !d.transaction_id });
+  }
+  for (const u of dues.unpaid) Object.assign(get(u.user_login), { due: 'owed', fee: u.amount });
   for (const l of list) get(l.user_login).licenses.push(l);
   return [...byLogin.values()].sort((a, b) =>
     personName(a.login).localeCompare(personName(b.login), 'es'),
@@ -115,6 +147,26 @@ async function loadYears() {
 }
 
 body.addEventListener('click', (event) => {
+  const dueButton = event.target.closest('button[data-due]');
+  const addButton = event.target.closest('button[data-add-license]');
+  if (dueButton || addButton) {
+    const login = (dueButton ?? addButton).dataset[dueButton ? 'due' : 'addLicense'];
+    const who = personName(login);
+    const year = Number(yearSelect.value);
+    if (dueButton) {
+      openDueDialog({ login, who, year, onSaved: load });
+    } else {
+      openAddLicenseDialog({
+        login,
+        who,
+        types: licenseTypes(),
+        licenses: licenses.filter((l) => l.user_login === login),
+        year,
+        onSaved: load,
+      });
+    }
+    return;
+  }
   const progress = event.target.closest('button[data-progress]');
   const payment = event.target.closest('button[data-payment]');
   const button = progress ?? payment;

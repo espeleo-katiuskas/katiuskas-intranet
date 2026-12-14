@@ -2753,25 +2753,33 @@ it — see [Accounting](backend-internals.md#accounting)).
   licenses plus this one and the next; there is no "all years", which with decades of data would
   be a very long table).
 - It has a row for each person and license of the year, by name: the person (a link to `/socio`),
-  the year, the day the due was paid ("Por pagar" if the person owes it, a dash if they neither
-  paid nor owe it), and, if they have a license, which one (a badge "ampliación" on an extension),
-  the day it was paid (or "Por pagar" with its price), processed and delivered ("Pendiente" until
-  then). Somebody with two licenses has two rows; somebody with none has one with dashes. It is
-  built in the browser from `GET /dues?year=` (who has paid and who owes) and `GET /licenses?year=`.
+  the year, the due (the day it was paid; "Exenta" for one of an age band that costs nothing;
+  "Por pagar" with its amount if the person owes it, "Sin cuota" if what they owe is 0 €; a dash
+  if they neither paid nor owe it), and, if they have a license, which one (a badge "ampliación"
+  on an extension), the day it was paid (or "Por pagar" with its price), processed and delivered
+  ("Pendiente" until then). Somebody with two licenses has two rows; somebody with none has one
+  with dashes. It is built in the browser from `GET /dues?year=` (who has paid and who owes) and
+  `GET /licenses?year=`.
 - "Mostrar" filters the rows: todos, socios sin pagar la cuota, con la cuota pagada y sin licencia
   (nobody who has any license of the year, with a price or not), con la licencia pagada y sin
   tramitar, and con la licencia tramitada y sin entregar; the last two keep only licenses that
-  have a price, so an old one that is paid and has none does not show. The line above the table
-  counts the people of the year, whatever the filter. (`GET /licenses` also takes `pending`, which
+  have a price, so an old one that is paid and has none does not show. "Socios sin pagar la
+  cuota" does not include those whose due costs 0 €. The line above the table counts the people of
+  the year, whatever the filter. (`GET /licenses` also takes `pending`, which
   this page does not use any more.)
-- Nothing about a due is changed here: it is registered from the transaction that pays it, in
-  `/cuenta`.
-- An admin also has "+ Licencia" in the page's header: a dialog asks for the person (a list with
-  search) and goes to `/socio?login=…&nueva-licencia=1`, where `member.js` opens the "+ Licencia"
-  dialog of that person once the license types are read (`licenses.js`).
-- For an admin each row with a license has "Tramitación" and, if the license has a price or is
-  already paid (an old one can be paid and have no price), "Pago", which open the two dialogs
-  below. Board only reads.
+- For an admin everything is done from the row (board only reads). The first row of each person
+  has the buttons that are about the person: "Cuota" (not when the due is paid), which opens the
+  dialog of the due, and "+ Licencia", which opens the one that adds a license (the person's
+  licenses of the year tell it which ones can be extended). Each row with a license has
+  "Tramitación" and, if the license has a price or is already paid (an old one can be paid and
+  have no price), "Pago", which open the two dialogs below. After any of them the list is read
+  again. A person with no due, no license and not a member at the end of the year has no row, so
+  a first due or license for somebody new is registered from their page (`/socio`) or from the
+  transaction in `/cuenta`.
+- Admin also has "Cuota anual por edad" (`due-fees.js`): the bands of ages with what the due
+  costs in each (`/due-fees`), edited one by one in a dialog ("+ Franja", "Editar", "Borrar"). The
+  age is the one the person turns in the year of the due, and an amount changes what is asked
+  from then on, not the dues already recorded.
 - Admin also has "Tipos de licencia y precios": the catalog with whether the club processes each
   type, its ages, its prices by year (only the latest two, then "y N más", since the club has
   prices for many years) and what it extends from. "Editar" opens a dialog (checkbox,
@@ -2780,6 +2788,25 @@ it — see [Accounting](backend-internals.md#accounting)).
   /license-types/{id}/prices/{year}`), made at once, so "Guardar" does not touch them; the list of
   prices there lists every year and scrolls. A price or an extension that would make a type
   dearer than the one it extends is refused by the API.
+
+#### The due dialog (`due-dialog.js`)
+
+- "Cuota" records the due and, in the same request, its payment in the accounting (`POST
+  /users/{login}/dues` with `account_id`, `amount`, `occurred_on`). It first asks
+  `GET /users/{login}/due-fee?year=` and says "Tiene N años en 2026: la cuota habitual es de
+  50,00 €", proposing that amount, which can be changed when this one is different (for example,
+  paid after the first quarter); what is paid is the amount of the dialog, not the band's. The
+  asset account is remembered between uses (the list is the same as the license payment's,
+  `payment-accounts.js`), and the income account is asked only when several accept dues. With an
+  amount of 0 (a child) the date and accounts are hidden and the button says "Apuntar sin cobro":
+  the due is recorded with no payment. With no age band for the person it says so and the amount
+  has to be typed.
+
+#### The dialog that adds a license (`license-add-dialog.js`)
+
+- "+ Licencia" `POST`s a license from `/cuotas` and from `/socio`, one dialog for both (built the
+  first time it is opened): it is given the types (`GET /license-types`), the person's licenses
+  and the default year. See "On `/socio`" below for what it says.
 
 #### The dialogs (`license-dialogs.js`)
 
@@ -2800,7 +2827,7 @@ it — see [Accounting](backend-internals.md#accounting)).
 
 #### On `/socio`
 
-- A real admin has a "+ Licencia" button (`add-license-dialog`) that `POST`s a license. When the
+- A real admin has a "+ Licencia" button (the shared dialog above) that `POST`s a license. When the
   type is processed by the club the dialog says the price of the type for the year and the ages it
   is for; if the person has a processed license of the club that year that the chosen type can
   extend, "¿Es una ampliación?" offers it, and the price shown is the difference. For any other type

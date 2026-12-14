@@ -928,7 +928,7 @@ func TestCreateDue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create due: %v", err)
 	}
-	if d.UserID != user.ID || d.Year != 2026 || d.TransactionID != txID {
+	if d.UserID != user.ID || d.Year != 2026 || d.TransactionID == nil || *d.TransactionID != txID {
 		t.Errorf("expected user id %d, year 2026, transaction id %d, got %+v", user.ID, txID, d)
 	}
 }
@@ -1077,7 +1077,7 @@ func TestListDuesForTransactionReturnsOnlyThatTransactionsDues(t *testing.T) {
 	logins := map[string]bool{}
 	for _, d := range list {
 		logins[d.UserLogin] = true
-		if d.Year != 2026 || d.TransactionID != shared || d.PaidAt == nil {
+		if d.Year != 2026 || d.TransactionID == nil || *d.TransactionID != shared || d.PaidAt == nil {
 			t.Errorf("unexpected due in the listing: %+v", d)
 		}
 	}

@@ -457,11 +457,16 @@ func (r *Repository) TransactionAllowsDues(ctx context.Context, transactionID in
 
 func (r *Repository) CreateDue(ctx context.Context, in CreateDueInput) (Due, error) {
 	var d Due
+	// A zero TransactionID is a due that costs nothing, recorded with no transaction.
+	var transactionID *int64
+	if in.TransactionID != 0 {
+		transactionID = &in.TransactionID
+	}
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO membership_dues (user_id, year, transaction_id)
 		VALUES ($1,$2,$3)
 		RETURNING id, user_id, year, transaction_id, created_at
-	`, in.UserID, in.Year, in.TransactionID,
+	`, in.UserID, in.Year, transactionID,
 	).Scan(&d.ID, &d.UserID, &d.Year, &d.TransactionID, &d.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -513,7 +518,7 @@ func (r *Repository) ListDuesForTransaction(ctx context.Context, transactionID i
 		SELECT d.id, d.user_id, u.login, d.year, d.transaction_id, d.created_at, t.occurred_at
 		FROM membership_dues d
 		JOIN users u ON u.id = d.user_id
-		JOIN transactions t ON t.id = d.transaction_id
+		LEFT JOIN transactions t ON t.id = d.transaction_id
 		WHERE d.transaction_id = $1
 		ORDER BY u.first_name, u.last_name, d.year
 	`, transactionID)
@@ -542,7 +547,7 @@ func (r *Repository) LatestDueForUser(ctx context.Context, userID int64) (*Due, 
 	err := r.pool.QueryRow(ctx, `
 		SELECT d.id, d.user_id, d.year, d.transaction_id, d.created_at, t.occurred_at
 		FROM membership_dues d
-		JOIN transactions t ON t.id = d.transaction_id
+		LEFT JOIN transactions t ON t.id = d.transaction_id
 		WHERE d.user_id = $1 ORDER BY d.year DESC LIMIT 1
 	`, userID).Scan(&d.ID, &d.UserID, &d.Year, &d.TransactionID, &d.CreatedAt, &d.PaidAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -560,7 +565,7 @@ func (r *Repository) LatestDuesForUsers(ctx context.Context, userIDs []int64) (m
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT ON (d.user_id) d.id, d.user_id, d.year, d.transaction_id, d.created_at, t.occurred_at
 		FROM membership_dues d
-		JOIN transactions t ON t.id = d.transaction_id
+		LEFT JOIN transactions t ON t.id = d.transaction_id
 		WHERE d.user_id = ANY($1) ORDER BY d.user_id, d.year DESC
 	`, userIDs)
 	if err != nil {
@@ -583,7 +588,7 @@ func (r *Repository) ListDuesForUser(ctx context.Context, userID int64) ([]Due, 
 	rows, err := r.pool.Query(ctx, `
 		SELECT d.id, d.user_id, d.year, d.transaction_id, d.created_at, t.occurred_at
 		FROM membership_dues d
-		JOIN transactions t ON t.id = d.transaction_id
+		LEFT JOIN transactions t ON t.id = d.transaction_id
 		WHERE d.user_id = $1 ORDER BY d.year DESC
 	`, userID)
 	if err != nil {
@@ -629,7 +634,7 @@ func (r *Repository) ListDuesForYear(ctx context.Context, year int) (YearDues, e
 		SELECT d.id, d.user_id, u.login, d.year, d.transaction_id, d.created_at, t.occurred_at
 		FROM membership_dues d
 		JOIN users u ON u.id = d.user_id
-		JOIN transactions t ON t.id = d.transaction_id
+		LEFT JOIN transactions t ON t.id = d.transaction_id
 		WHERE d.year = $1
 		ORDER BY u.first_name, u.last_name, u.id
 	`, year)
@@ -650,7 +655,8 @@ func (r *Repository) ListDuesForYear(ctx context.Context, year int) (YearDues, e
 	paid.Close()
 
 	unpaid, err := r.pool.Query(ctx, `
-		SELECT u.login
+		SELECT u.login, (SELECT f.amount::float8 FROM due_fees f
+			WHERE $1 - EXTRACT(YEAR FROM u.birth_date)::int BETWEEN f.min_age AND COALESCE(f.max_age, 2147483647))
 		FROM users u
 		WHERE EXISTS (
 			SELECT 1 FROM memberships m
@@ -664,11 +670,11 @@ func (r *Repository) ListDuesForYear(ctx context.Context, year int) (YearDues, e
 	}
 	defer unpaid.Close()
 	for unpaid.Next() {
-		var login string
-		if err := unpaid.Scan(&login); err != nil {
+		var owed UnpaidDue
+		if err := unpaid.Scan(&owed.UserLogin, &owed.Amount); err != nil {
 			return result, err
 		}
-		result.Unpaid = append(result.Unpaid, UnpaidDue{UserLogin: login})
+		result.Unpaid = append(result.Unpaid, owed)
 	}
 	return result, unpaid.Err()
 }

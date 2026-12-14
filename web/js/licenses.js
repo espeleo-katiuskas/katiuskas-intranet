@@ -3,26 +3,28 @@ import {
   escapeHtml,
   formatCurrency,
   hasAnyRole,
-  renderPickerOptions,
-  resolvePickerId,
   showError,
   showFeedback,
 } from './api.js';
 import { initPage } from './layout.js';
 import { initModal, openModal } from './modal.js';
 
-// /cuotas: the catalog of license types and prices (admin) and "+ Licencia". The list itself is
-// js/cuotas.js, which imports this for the names of the people. Admin and board read; only admin
+// /cuotas: the catalog of license types and prices (admin). The list itself is js/cuotas.js, which
+// imports this for the names of the people and the types. Admin and board read; only admin
 // changes anything (the API is the authority, this decides what shows).
 const user = await initPage({ requireAnyRole: ['admin', 'board'] });
 const isAdmin = hasAnyRole(user, ['admin']);
 
 let names = {}; // login -> "Nombre Apellidos"
-let personEntries = []; // the same, for the picker of "+ Licencia"
 let types = [];
 let typesById = {};
 
 export const isAdminPage = isAdmin; // whether the viewer is a real admin
+
+// The catalog of license types (GET /license-types), read for an admin.
+export function licenseTypes() {
+  return types;
+}
 
 export function personName(login) {
   return names[login] ?? login;
@@ -32,33 +34,9 @@ async function loadPeople() {
   try {
     const people = await apiFetch('/users');
     names = Object.fromEntries(people.map((p) => [p.login, `${p.first_name} ${p.last_name}`]));
-    personEntries = people
-      .map((p) => ({ id: p.login, label: names[p.login] }))
-      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
   } catch {
     names = {};
   }
-}
-
-// "+ Licencia": a license is asked for in the person's own page, which opens its dialog.
-if (isAdmin) {
-  const personDialog = document.getElementById('person-dialog');
-  const personInput = document.getElementById('person-input');
-  initModal(personDialog);
-  document.getElementById('new-license-button').addEventListener('click', () => {
-    document.getElementById('person-options').innerHTML = renderPickerOptions(personEntries);
-    personInput.value = '';
-    openModal(personDialog);
-    personInput.focus();
-  });
-  document.getElementById('person-continue').addEventListener('click', () => {
-    const login = resolvePickerId(personEntries, personInput.value);
-    if (!login) {
-      showError('Elige un socio de la lista.');
-      return;
-    }
-    window.location.href = `/socio?login=${encodeURIComponent(login)}&nueva-licencia=1`;
-  });
 }
 
 // ---- Types and their prices (admin) ----

@@ -21,7 +21,6 @@
           <h1>Cuotas</h1>
           <p class="subtitle">Para cada año, la cuota de cada persona y lo que se ha pagado, tramitado y entregado de su licencia.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-small" id="new-license-button" data-roles="admin">+ Licencia</button>
       </div>
 
       <p class="filter-bar">
@@ -65,11 +64,58 @@
         </table>
       </div>
       <p class="hint" data-roles="admin">
-        Una cuota se registra desde la transacción que la paga, en Contabilidad; una licencia nueva
-        se pide con <em>+ Licencia</em>, que lleva a la ficha de la persona. Debe la cuota quien es
+        En cada fila, <em>Cuota</em> apunta la cuota anual (y su cobro en Contabilidad), <em>+ Licencia</em>
+        añade una licencia, y <em>Tramitación</em> y <em>Pago</em> llevan la de esa fila. Debe la cuota quien es
         socio al terminar el año (o hoy, si todavía no ha terminado) y no la tiene. Una licencia solo
         cuenta como federada cuando está tramitada.
       </p>
+
+      <div data-roles="admin">
+        <div class="section-header">
+          <h2>Cuota anual por edad</h2>
+          <button type="button" class="btn btn-secondary btn-small" id="new-fee-button">+ Franja</button>
+        </div>
+        <p class="hint">
+          Lo que cuesta la cuota depende de la edad que cumple la persona en el año al que
+          corresponde. Una cuota de 0 € no se cobra: se apunta sin pago. Cambiar un importe solo
+          afecta a las cuotas que se apunten desde entonces.
+        </p>
+        <div class="table-wrap">
+          <table class="stack-on-phone" id="fees-bands-table">
+            <thead>
+              <tr>
+                <th>Edad</th>
+                <th>Cuota</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="bands-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <dialog id="band-dialog" class="panel modal">
+        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
+        <h3 id="band-dialog-title">Franja de edad</h3>
+        <div class="field-grid">
+          <div class="field">
+            <label for="band-min-age">Edad mínima</label>
+            <input id="band-min-age" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="band-max-age">Edad máxima <span class="optional">(vacía: en adelante)</span></label>
+            <input id="band-max-age" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="band-amount">Cuota (€)</label>
+            <input id="band-amount" type="number" min="0" step="0.01">
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-small" id="save-band">Guardar</button>
+          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
+        </div>
+      </dialog>
 
       <div data-roles="admin">
         <div class="section-header">
@@ -96,20 +142,6 @@
           </table>
         </div>
       </div>
-
-      <dialog id="person-dialog" class="panel modal">
-        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
-        <h3>Nueva licencia</h3>
-        <div class="field">
-          <label for="person-input">Socio</label>
-          <input type="text" id="person-input" list="person-options" autocomplete="off" placeholder="Nombre…">
-          <datalist id="person-options"></datalist>
-        </div>
-        <div class="panel-actions">
-          <button type="button" class="btn btn-primary btn-small" id="person-continue">Continuar</button>
-          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
-        </div>
-      </dialog>
 
       <dialog id="type-dialog" class="panel modal">
         <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>

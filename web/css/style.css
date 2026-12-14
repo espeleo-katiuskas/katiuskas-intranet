@@ -2862,3 +2862,8 @@ html.map-is-expanded {
   max-height: 12em;
   overflow-y: auto;
 }
+
+/* The buttons of a row of /cuotas: the person's and the license's, one line each. */
+.row-actions div + div {
+  margin-top: 0.3rem;
+}

@@ -515,3 +515,24 @@ func MaterialTypeID(t *testing.T, tx pgx.Tx, name string) int64 {
 	}
 	return id
 }
+
+// DuesAccounts makes sure an income account that accepts dues (allows_dues) exists and returns the
+// id of an asset account to pay into with it. Calling it again in the same transaction finds them.
+func DuesAccounts(t *testing.T, tx pgx.Tx) (cash, income int64) {
+	t.Helper()
+	upsert := func(code, kind string, dues bool) int64 {
+		var id int64
+		err := tx.QueryRow(context.Background(), `
+			INSERT INTO accounts (name, code, type, allows_dues, position)
+			VALUES ($1, $1, $2::account_type, $3, 1)
+			ON CONFLICT (code) DO UPDATE SET type = EXCLUDED.type
+			RETURNING id
+		`, code, kind, dues).Scan(&id)
+		if err != nil {
+			t.Fatalf("insert test account %q: %v", code, err)
+		}
+		return id
+	}
+	income = upsert("TEST-DUES-INCOME", "income", true)
+	return upsert("TEST-DUES-CASH", "asset", false), income
+}

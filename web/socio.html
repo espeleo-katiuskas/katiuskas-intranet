@@ -205,39 +205,6 @@
         </div>
       </dialog>
 
-      <dialog id="add-license-dialog" class="panel modal">
-        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
-        <h3>Añadir licencia</h3>
-        <p class="hint">Si el club tramita el tipo, queda como una solicitud con el precio de ese año, y después se anotan su pago, su tramitación y su entrega. Para una licencia de otro tipo, por ejemplo porque la persona se ha federado en otro sitio, solo se anota que existe.</p>
-        <div class="field-grid">
-          <div class="field">
-            <label for="al-license-type">Tipo de licencia</label>
-            <select id="al-license-type"></select>
-          </div>
-          <div class="field" id="al-other-detail-field" hidden>
-            <label for="al-other-detail">¿Cuál?</label>
-            <input id="al-other-detail" type="text">
-          </div>
-          <div class="field">
-            <label for="al-issued-date">Fecha de obtención o de solicitud</label>
-            <input id="al-issued-date" type="date">
-          </div>
-          <div class="field">
-            <label for="al-year">Año que cubre</label>
-            <input id="al-year" type="number" step="1">
-          </div>
-          <div class="field" id="al-extends-field" hidden>
-            <label for="al-extends">¿Es una ampliación?</label>
-            <select id="al-extends"></select>
-          </div>
-        </div>
-        <p class="hint" id="al-info"></p>
-        <div class="panel-actions">
-          <button type="button" class="btn btn-primary btn-small" id="save-add-license">Guardar</button>
-          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
-        </div>
-      </dialog>
-
       <div class="detail-list" id="timeline-list"></div>
 
       <div class="panel-actions" data-roles="admin">

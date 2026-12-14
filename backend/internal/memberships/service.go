@@ -194,3 +194,44 @@ func (s *Service) ListDuesForTransaction(ctx context.Context, transactionID int6
 func (s *Service) ListDuesForYear(ctx context.Context, year int) (YearDues, error) {
 	return s.repo.ListDuesForYear(ctx, year)
 }
+
+// RecordDuePayment records a due together with the accounting transaction that paid it (see
+// Repository.RecordDuePayment). The amount defaults to what the due costs for the person's age
+// that year (ErrNoFeeForAge if no band covers it); if it is zero there is no payment and no
+// transaction. As in RecordDue, a person with no membership period on file gets their first one,
+// starting on startDate, which defaults to the day of the payment.
+func (s *Service) RecordDuePayment(ctx context.Context, userID int64, year int, startDate time.Time, in DuePaymentInput) (Due, error) {
+	if in.OccurredOn.IsZero() {
+		in.OccurredOn = time.Now()
+	}
+	var amount float64
+	if in.Amount != nil {
+		amount = *in.Amount
+	} else {
+		fee, err := s.repo.DueFeeFor(ctx, userID, year)
+		if err != nil {
+			return Due{}, err
+		}
+		if fee.Amount == nil {
+			return Due{}, ErrNoFeeForAge
+		}
+		amount = *fee.Amount
+	}
+	hasAny, err := s.repo.HasAnyMembership(ctx, userID)
+	if err != nil {
+		return Due{}, err
+	}
+	d, err := s.repo.RecordDuePayment(ctx, userID, year, amount, in)
+	if err != nil {
+		return Due{}, err
+	}
+	if !hasAny {
+		if startDate.IsZero() {
+			startDate = in.OccurredOn
+		}
+		if _, err := s.Create(ctx, CreateInput{UserID: userID, StartDate: startDate}); err != nil {
+			return Due{}, err
+		}
+	}
+	return d, nil
+}

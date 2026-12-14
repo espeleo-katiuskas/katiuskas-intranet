@@ -1174,10 +1174,11 @@ That is what `/socio` and `/perfil` show.
 
 ### Licenses on `/socio`
 
-- `/socio` has a "+ Licencia" button (admin-only, in the same panel as the alta/baja actions)
-  opening a dialog that `POST`s a license, with no `transaction_id`: of a type the club processes
-  it is a request, of any other the record of one obtained elsewhere (see "Licenses" in
-  `architecture.md`). Paying it is done afterwards, from its row.
+- `/socio` has a "+ Licencia" button (admin-only, in the same panel as the alta/baja actions;
+  `/cuotas` has the same dialog on each row) opening a dialog that `POST`s a license, with no
+  `transaction_id`: of a type the club processes it is a request, of any other the record of one
+  obtained elsewhere (see "Licenses" in `architecture.md`). Paying it is done afterwards, from its
+  row.
 - Licenses can also be registered from the transaction that paid them, in Contabilidad (`/cuenta`).
 - The license shows in the "Historial como socio" like any other, with its state (paid, processed,
   delivered) and Tramitación, Pago, Editar and Borrar. More in "Licenses" of `frontend.md`.

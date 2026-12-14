@@ -2,7 +2,6 @@ import {
   hasAnyRole,
   apiFetch,
   escapeHtml,
-  formatCurrency,
   formatDate,
   startImpersonation,
   roleLabel,
@@ -20,6 +19,7 @@ import { initSessionsPanel } from './sessions-panel.js';
 import { initUserFilesBrowser } from './user-files.js';
 import { initLicenseFiles } from './license-files.js';
 import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
+import { openAddLicenseDialog } from './license-add-dialog.js';
 import { trackDirtyFields, markFieldsClean } from './form-dirty.js';
 import { initPersonHistory } from './person-history.js';
 import { loadTimelineData, renderTimelineRow } from './timeline.js';
@@ -435,133 +435,20 @@ document.getElementById('el-license-type').addEventListener('change', (event) =>
   document.getElementById('el-other-detail-field').hidden = !chosen?.is_other;
 });
 
-// "+ Licencia": POST /users/{login}/licenses. Of a type the club processes it makes a request, with
-// the price of that type for the year (an extension, the difference with the license it extends); of
-// any other type, a license somebody got elsewhere, already done and with no price. Paying it,
-// processing it and delivering it are done from its row of the history below, or from /cuotas.
-// The button lives in the admin-only panel below, so it doesn't exist for anyone else.
-const addLicenseDialog = document.getElementById('add-license-dialog');
-initModal(addLicenseDialog);
-
-// The licenses of the club of the year that the chosen type can extend: processed, of a type the
-// club processes, and not extended yet.
-function extensionCandidates(type, year) {
-  const extended = new Set(
-    Object.values(licensesById)
-      .map((l) => l.extends_license_id)
-      .filter(Boolean),
-  );
-  return Object.values(licensesById).filter(
-    (l) =>
-      l.year === year &&
-      l.processed_on &&
-      !extended.has(l.id) &&
-      licenseTypesById[l.license_type_id]?.can_process &&
-      type?.extendable_from.includes(l.license_type_id),
-  );
-}
-
-function priceOf(type, year) {
-  return type?.prices.find((p) => p.year === year)?.price ?? null;
-}
-
-// Rebuilt whenever the type or the year change: the other detail ("Otra"), the license it could
-// extend, and what it would cost.
-function refreshAddLicenseForm() {
-  const type = licenseTypesById[Number(document.getElementById('al-license-type').value)];
-  const year = Number(document.getElementById('al-year').value);
-  document.getElementById('al-other-detail-field').hidden = !type?.is_other;
-
-  const select = document.getElementById('al-extends');
-  const chosen = select.value;
-  const candidates = type?.can_process ? extensionCandidates(type, year) : [];
-  select.innerHTML =
-    '<option value="">No: es una licencia nueva</option>' +
-    candidates
-      .map((l) => `<option value="${l.id}">${escapeHtml(`${l.type}, ${l.year}`)}</option>`)
-      .join('');
-  if (candidates.some((l) => String(l.id) === chosen)) select.value = chosen;
-  document.getElementById('al-extends-field').hidden = candidates.length === 0;
-
-  let info;
-  if (!type) {
-    info = '';
-  } else if (!type.can_process) {
-    info =
-      'El club no tramita este tipo: se anota como una licencia ya tramitada y entregada, sin precio.';
-  } else {
-    const price = priceOf(type, year);
-    const base = licensesById[Number(select.value)];
-    const basePrice = base ? priceOf(licenseTypesById[base.license_type_id], year) : null;
-    if (price == null) {
-      info = `El club no tiene fijado el precio de este tipo para ${year}.`;
-    } else if (base && basePrice != null) {
-      info = `Precio de la ampliación: ${formatCurrency(price - basePrice)} (${formatCurrency(price)} menos ${formatCurrency(basePrice)}).`;
-    } else {
-      info = `Precio: ${formatCurrency(price)}.`;
-    }
-    if (type.min_age != null || type.max_age != null) {
-      info += ` Para ${type.max_age == null ? `${type.min_age} años o más` : `${type.min_age ?? 0} a ${type.max_age} años`}.`;
-    }
-  }
-  document.getElementById('al-info').textContent = info;
-}
-
+// "+ Licencia": the dialog is shared with /cuotas (js/license-add-dialog.js). The button lives in
+// the admin-only panel below, so it doesn't exist for anyone else.
 if (isRealAdmin) {
   document.getElementById('add-license-button').addEventListener('click', () => {
-    document.getElementById('al-license-type').innerHTML = licenseTypeOptions(
-      allLicenseTypes[0]?.id,
-    );
-    document.getElementById('al-other-detail').value = '';
-    document.getElementById('al-issued-date').value = today();
-    document.getElementById('al-year').value = new Date().getFullYear();
-    document.getElementById('al-extends').value = '';
-    refreshAddLicenseForm();
-    openModal(addLicenseDialog);
-    document.getElementById('al-license-type').focus();
-  });
-
-  for (const id of ['al-license-type', 'al-year', 'al-extends']) {
-    document.getElementById(id).addEventListener('change', refreshAddLicenseForm);
-  }
-
-  document.getElementById('save-add-license').addEventListener('click', async () => {
-    const licenseTypeId = Number(document.getElementById('al-license-type').value);
-    const chosen = licenseTypesById[licenseTypeId];
-    const otherDetail = document.getElementById('al-other-detail').value.trim() || null;
-    if (chosen?.is_other && !otherDetail) {
-      showError('Indica de qué licencia se trata.');
-      return;
-    }
-    const issuedDate = document.getElementById('al-issued-date').value;
-    const year = Number(document.getElementById('al-year').value);
-    if (!issuedDate || !year) {
-      showError('Indica la fecha de obtención y el año que cubre.');
-      return;
-    }
-    const extendsId = Number(document.getElementById('al-extends').value) || null;
-    const button = document.getElementById('save-add-license');
-    button.disabled = true;
-    try {
-      await apiFetch(`/users/${memberLogin}/licenses`, {
-        method: 'POST',
-        body: JSON.stringify({
-          license_type_id: licenseTypeId,
-          other_detail: chosen?.is_other ? otherDetail : null,
-          issued_date: issuedDate,
-          year,
-          extends_license_id: extendsId,
-        }),
-      });
-      showFeedback('Licencia añadida.');
-      addLicenseDialog.close();
-      await loadTimeline();
-      await loadMember();
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      button.disabled = false;
-    }
+    openAddLicenseDialog({
+      login: memberLogin,
+      types: allLicenseTypes,
+      licenses: Object.values(licensesById),
+      year: new Date().getFullYear(),
+      onSaved: async () => {
+        await loadTimeline();
+        await loadMember();
+      },
+    });
   });
 }
 
@@ -1289,15 +1176,11 @@ if (isRealAdmin) {
 }
 
 const rolesLoaded = loadRolesCatalog();
-const catalogLoaded = loadLicenseTypesCatalog();
+loadLicenseTypesCatalog();
 loadMember(rolesLoaded);
 loadTimeline();
 initPersonHistory(memberLogin);
 loadMovements();
-// "+ Licencia" on /cuotas lands here with the dialog already open.
-if (isRealAdmin && new URLSearchParams(window.location.search).has('nueva-licencia')) {
-  catalogLoaded.then(() => document.getElementById('add-license-button').click());
-}
 initLicenseFiles(memberLogin);
 initUserFilesBrowser(memberLogin);
 // An admin sees anybody's sessions (the API gives them to nobody else, and the section is removed

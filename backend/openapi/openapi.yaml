@@ -932,8 +932,14 @@ paths:
     post:
       summary: Record a due ("cuota") payment
       description: >
-        Admin-only. transaction_id must name the transaction that
-        recorded this payment (see POST /transactions). If this person
+        Admin-only. Either transaction_id names the transaction that
+        recorded this payment (see POST /transactions), or account_id,
+        optionally amount, and occurred_on (today by default) make the API
+        record it: a transaction with the amount going into that asset
+        account and out of the income account that accepts dues
+        (income_account_id says which when several do; it can be left out
+        when only one does), written together with the due. Exactly one of
+        transaction_id and account_id is sent. If this person
         has no membership period on file at all yet, this is treated as
         their very first due (matrícula plus the current year's cuota),
         so a new membership period is also started for them, dated from
@@ -953,10 +959,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [year, transaction_id]
+              required: [year]
               properties:
                 year: { type: integer }
                 transaction_id: { type: integer, description: The transaction that recorded this payment. }
+                account_id: { type: integer, description: "The asset account the money went into; makes the API record the payment." }
+                income_account_id: { type: integer, description: The account that accepts dues the income is recorded in. }
+                amount: { type: number, description: "What was paid. Left out, it is what the age band of the person says (see GET /due-fees); zero, or a band that costs nothing, records the due with no transaction and no account." }
+                occurred_on: { type: string, format: date, description: "Date of the payment recorded with account_id; today by default." }
                 start_date:
                   type: string
                   format: date
@@ -972,19 +982,115 @@ paths:
               schema: { $ref: "#/components/schemas/Due" }
         "400":
           description: >
-            invalid_body (malformed JSON), missing_fields (year or
-            transaction_id left out), invalid_date (start_date given but
-            not YYYY-MM-DD), start_date_required (this would be the
-            person's first due and no start_date was given) or
+            invalid_body (malformed JSON), missing_fields (year left out, or
+            or transaction_id together with account_id or amount),
+            invalid_date (start_date or occurred_on given
+            but not YYYY-MM-DD), start_date_required (this would be the
+            person's first due and no start_date was given),
             unknown_transaction (transaction_id doesn't name an existing
-            transaction).
+            transaction), invalid_amount (negative), account_required (it
+            costs something and no account_id was given), unknown_account or
+            account_not_asset.
         "403": { description: Only admin can record a due. }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: >
             due_already_recorded (this person already has a due on file
-            for that year) or transaction_not_for_dues (none of the
-            transaction's entries is on an account marked allows_dues).
+            for that year), transaction_not_for_dues (none of the
+            transaction's entries is on an account marked allows_dues),
+            no_fee_for_age (no age band covers the person and no amount was
+            given), no_dues_account (no account accepts dues), income_account_required
+            (several do and income_account_id was not given),
+            not_a_dues_account or account_has_children.
+
+  /users/{login}/due-fee:
+    get:
+      summary: What a person owes for the due of a year
+      description: >
+        Admin and board. The age the person turns that year and the amount of the age band that
+        covers it (null if none does).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: login, in: path, required: true, schema: { type: string } }
+        - { name: year, in: query, required: false, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+      responses:
+        "200":
+          description: The age and the amount.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonDueFee" }
+        "400": { description: invalid_year. }
+        "403": { description: Requires admin or board. }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /due-fees:
+    get:
+      summary: The age bands of the annual due
+      description: Admin and board. What the annual due costs by age, ordered by minimum age.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The bands.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DueFee" }
+        "403": { description: Requires admin or board. }
+    post:
+      summary: Add an age band
+      description: >
+        Admin only. The age is the one the person turns in the year the due covers. A band with no
+        max_age is "and over". The ages of two bands never overlap.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DueFeeInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DueFee" }
+        "400": { description: "invalid_body, missing_fields, invalid_age_range or invalid_fee (negative)." }
+        "403": { description: Only admin. }
+        "409": { description: overlapping_ages (the ages overlap another band). }
+
+  /due-fees/{id}:
+    put:
+      summary: Replace an age band
+      description: Admin only. Same body and rules as the creation.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DueFeeInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DueFee" }
+        "400": { description: "invalid_id, invalid_body, missing_fields, invalid_age_range or invalid_fee." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: overlapping_ages. }
+    delete:
+      summary: Delete an age band
+      description: Admin only. The dues already recorded are not touched.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted. }
+        "400": { description: invalid_id. }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /users/{login}/licenses:
     get:
@@ -6550,6 +6656,31 @@ components:
             type: object
             properties:
               user_login: { type: string }
+              amount: { type: number, nullable: true, description: What the due costs for the person's age; null if no band covers it. }
+
+    DueFee:
+      type: object
+      description: What the annual due costs for a range of ages (the age the person turns in the year it covers).
+      properties:
+        id: { type: integer }
+        min_age: { type: integer }
+        max_age: { type: integer, nullable: true, description: Inclusive; null means "and over". }
+        amount: { type: number }
+
+    DueFeeInput:
+      type: object
+      required: [min_age, amount]
+      properties:
+        min_age: { type: integer, minimum: 0 }
+        max_age: { type: integer, nullable: true }
+        amount: { type: number, minimum: 0 }
+
+    PersonDueFee:
+      type: object
+      properties:
+        year: { type: integer }
+        age: { type: integer, description: The age the person turns that year. }
+        amount: { type: number, nullable: true, description: The amount of the band that covers the age; null if none does. }
 
     Due:
       type: object
@@ -6564,7 +6695,7 @@ components:
         id: { type: integer }
         user_login: { type: string }
         year: { type: integer }
-        transaction_id: { type: integer, description: The transaction that recorded this payment. }
+        transaction_id: { type: integer, description: The transaction that recorded this payment. Absent for the due of an age band that costs nothing. }
         created_at: { type: string, format: date-time, description: When this due was recorded — not when it was paid (see paid_at). }
         paid_at:
           type: string

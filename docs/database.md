@@ -11,8 +11,8 @@ Contents:
 - [Enumerated types](#enumerated-types)
 - [People, access and roles](#people-access-and-roles): `users`, `magic_link_tokens`, `tokens`,
   `roles`, `user_roles`
-- [Members](#members): `memberships`, `membership_leaves`, `membership_dues`, `licenses`,
-  `license_types`, `license_type_extensions`, `board_members`
+- [Members](#members): `memberships`, `membership_leaves`, `membership_dues`, `due_fees`,
+  `licenses`, `license_types`, `license_type_extensions`, `board_members`
 - [Activities](#activities): `activities`, `activity_participants`, `activity_guests`,
   `activity_places`, `activity_resources`, `holidays`
 - [Library](#library): `library_types`, `library_items`, `library_loans`, `library_comments`,
@@ -430,16 +430,17 @@ Rules outside the database:
 
 ### `membership_dues`
 
-Annual membership dues: one row per person and year covered, always tied to the transaction that
-recorded the payment. Unlike a license, it makes no sense without its transaction, so the code
-deletes it together with it.
+Annual membership dues: one row per person and year covered, tied to the transaction that recorded
+the payment. Unlike a license, it makes no sense without its transaction, so the code deletes it
+together with it. A due of an age band that costs nothing (see `due_fees`) has no payment, so no
+transaction: `transaction_id` is null.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | `id` | bigint | no | identity |
 | `user_id` | bigint | no |  |
 | `year` | integer | no |  |
-| `transaction_id` | bigint | no |  |
+| `transaction_id` | bigint | yes |  |
 | `created_at` | timestamptz | no | now() |
 
 Constraints:
@@ -457,6 +458,30 @@ Rules outside the database:
 
 - The transaction has to have an entry on an `allows_dues` account: the service checks it when
   recording the due.
+
+### `due_fees`
+
+What the annual due costs by age: a band is an inclusive range of ages with its amount. The age is
+the one the person turns in the year the due covers (the year of the due minus the year of
+birth). Not tied to a year: changing an amount changes what is asked from then on, and the dues
+already recorded keep their payment. Seeded with 0 to 10 years: 0 €, 11 to 13: 10 €, 14 to 17:
+20 €, 18 and over: 50 €.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | bigint | no | identity |
+| `min_age` | integer | no | 0 |
+| `max_age` | integer | yes |  |
+| `amount` | numeric(10,2) | no |  |
+| `created_at` | timestamptz | no | now() |
+
+Constraints:
+
+- primary key (id)
+- `min_age >= 0`, `amount >= 0`, and `max_age >= min_age` when there is one (no maximum: "and
+  over")
+- `due_fees_no_overlap`: an exclusion constraint on the range of ages, so two bands never overlap
+  (the code asks first, to give a clear error)
 
 ### `licenses`
 
@@ -2342,3 +2367,5 @@ at the end; that database has to be recreated when a new migration appears.
   on `licenses` (the existing ones are marked processed and delivered)
 - `00086_license_foreign_keys_restrict.sql`: the foreign keys that `00085` added are `ON DELETE
   RESTRICT`, like every other
+- `00087_due_fees.sql`: the table `due_fees` with its four bands, and
+  `membership_dues.transaction_id` nullable, for the due of a band that costs nothing
