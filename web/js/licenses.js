@@ -33,7 +33,7 @@ function personName(login) {
 }
 
 function paymentCell(l) {
-  if (l.price == null) return '—';
+  if (!l.paid && l.price == null) return '—';
   if (!l.paid) return '<span class="badge">Por pagar</span>';
   return l.paid_on ? `Pagada el ${formatDate(l.paid_on)}` : 'Pagada';
 }
@@ -57,7 +57,7 @@ function renderLicenses() {
           isAdmin
             ? `<td class="nowrap">
                 <button type="button" class="btn btn-secondary btn-small" data-progress="${l.id}">Tramitación</button>
-                ${l.price == null ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
+                ${l.price == null && !l.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
               </td>`
             : ''
         }

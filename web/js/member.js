@@ -660,7 +660,7 @@ function renderTimelineEvent(event) {
   } else if (isRealAdmin && event.type === 'license') {
     actions = `
       <button type="button" class="btn btn-secondary btn-small" data-license-progress="${event.license.id}">Tramitación</button>
-      ${event.license.price == null ? '' : `<button type="button" class="btn btn-secondary btn-small" data-license-payment="${event.license.id}">Pago</button>`}
+      ${event.license.price == null && !event.license.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-license-payment="${event.license.id}">Pago</button>`}
       <button type="button" class="btn btn-secondary btn-small" data-edit-license="${event.license.id}">Editar</button>
       <button type="button" class="btn btn-danger btn-small" data-delete-license="${event.license.id}">Borrar</button>
     `;

@@ -8,11 +8,10 @@ import { initModal, openModal } from './modal.js';
 // "pagada, tramitada, por entregar": the three things a license of the club goes through, which are
 // recorded apart. A license the club did not collect and that is already done says nothing.
 export function licenseStatusText(l) {
-  if (l.price == null && l.processed_on && l.delivered_on) return '';
+  if (l.price == null && !l.paid && l.processed_on && l.delivered_on) return '';
   const parts = [];
-  if (l.price != null) {
-    parts.push(l.paid ? 'pagada' : `por pagar ${formatCurrency(l.price)}`);
-  }
+  if (l.paid) parts.push('pagada');
+  else if (l.price != null) parts.push(`por pagar ${formatCurrency(l.price)}`);
   parts.push(l.processed_on ? 'tramitada' : 'por tramitar');
   if (l.processed_on) parts.push(l.delivered_on ? 'entregada' : 'por entregar');
   return parts.join(', ');
@@ -165,7 +164,9 @@ export async function openLicensePaymentDialog(license, { who = '', onSaved } = 
   );
   describe(dialog, license, who);
   dialog.querySelector('[data-price]').innerHTML =
-    `Precio: <strong>${escapeHtml(formatCurrency(license.price))}</strong>.`;
+    license.price == null
+      ? 'Esta licencia no tiene precio.'
+      : `Precio: <strong>${escapeHtml(formatCurrency(license.price))}</strong>.`;
   const save = dialog.querySelector('[data-save]');
   const unpay = dialog.querySelector('[data-unpay]');
   const record = dialog.querySelector('[data-record]');
