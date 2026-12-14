@@ -2856,3 +2856,9 @@ html.map-is-expanded {
   margin-bottom: 12px;
 }
 .check-item { display: flex; align-items: center; gap: 6px; font-weight: normal; }
+
+/* A type's prices by year: one row per year of the club, so the list scrolls. */
+#type-prices ul {
+  max-height: 12em;
+  overflow-y: auto;
+}

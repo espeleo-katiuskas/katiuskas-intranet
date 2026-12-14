@@ -2761,10 +2761,12 @@ it — see [Accounting](backend-internals.md#accounting)).
   license has a price or is already paid (an old one can be paid and have no price), "Pago" open
   the two dialogs below. Board only reads.
 - Admin also has "Tipos de licencia y precios": the catalog with whether the club processes each
-  type, its ages, its prices by year and what it extends from. "Editar" opens a dialog (checkbox,
+  type, its ages, its prices by year (only the latest two, then "y N más", since the club has
+  prices for many years) and what it extends from. "Editar" opens a dialog (checkbox,
   minimum and maximum age and the types it can be an extension of, saved together by `PUT
   /license-types/{id}`) with, below, the prices: each one is its own request (`PUT` and `DELETE
-  /license-types/{id}/prices/{year}`), made at once, so "Guardar" does not touch them. A price or an
+  /license-types/{id}/prices/{year}`), made at once, so "Guardar" does not touch them; the list of
+  prices there lists every year and scrolls. A price or an
   extension that would make a type dearer than the one it extends is refused by the API.
 
 #### The dialogs (`license-dialogs.js`)

@@ -35,7 +35,7 @@ function personName(login) {
 function paymentCell(l) {
   if (!l.paid && l.price == null) return '—';
   if (!l.paid) return '<span class="badge">Por pagar</span>';
-  return l.paid_on ? `Pagada el ${formatDate(l.paid_on)}` : 'Pagada';
+  return l.paid_on ? formatDate(l.paid_on) : 'Pagada';
 }
 
 function renderLicenses() {
@@ -152,13 +152,19 @@ function ageText(t) {
   return `${t.min_age ?? 0} a ${t.max_age}`;
 }
 
+// A club has prices for many years, so the table shows only the latest few and says how many more
+// there are; the dialog of the type lists them all.
+const PRICES_SHOWN = 2;
+
 function pricesText(t) {
-  return t.prices.length
-    ? [...t.prices]
-        .reverse()
-        .map((p) => `${p.year}: ${formatCurrency(p.price)}`)
-        .join(', ')
-    : '—';
+  if (!t.prices.length) return '—';
+  const latest = [...t.prices].reverse();
+  const text = latest
+    .slice(0, PRICES_SHOWN)
+    .map((p) => `${p.year}: ${formatCurrency(p.price)}`)
+    .join(', ');
+  const more = latest.length - PRICES_SHOWN;
+  return more > 0 ? `${text} (y ${more} más)` : text;
 }
 
 function renderTypes() {
