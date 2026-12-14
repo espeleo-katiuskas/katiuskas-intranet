@@ -100,6 +100,20 @@ func writeRuleError(w http.ResponseWriter, err error) bool {
 		status, code = http.StatusBadRequest, "self_extension"
 	case errors.Is(err, ErrDeliveredNotProcessed):
 		status, code = http.StatusConflict, "delivered_not_processed"
+	case errors.Is(err, ErrAlreadyPaid):
+		status, code = http.StatusConflict, "license_already_paid"
+	case errors.Is(err, ErrUnknownAccount):
+		status, code = http.StatusBadRequest, "unknown_account"
+	case errors.Is(err, ErrAccountNotAsset):
+		status, code = http.StatusBadRequest, "account_not_asset"
+	case errors.Is(err, ErrAccountHasChildren):
+		status, code = http.StatusConflict, "account_has_children"
+	case errors.Is(err, ErrNoLicenseAccount):
+		status, code = http.StatusConflict, "no_license_account"
+	case errors.Is(err, ErrIncomeAccountRequired):
+		status, code = http.StatusConflict, "income_account_required"
+	case errors.Is(err, ErrNotLicenseAccount):
+		status, code = http.StatusConflict, "not_a_license_account"
 	case errors.Is(err, ErrNothingToPay):
 		status, code = http.StatusConflict, "nothing_to_pay"
 	case errors.Is(err, ErrHasExtension):
@@ -317,17 +331,44 @@ func (h *Handler) setPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		TransactionID *int64 `json:"transaction_id"`
+		TransactionID   *int64  `json:"transaction_id"`
+		AccountID       *int64  `json:"account_id"`
+		IncomeAccountID *int64  `json:"income_account_id"`
+		OccurredOn      *string `json:"occurred_on"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
-	if body.TransactionID == nil {
-		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "transaction_id is required")
+	if (body.TransactionID == nil) == (body.AccountID == nil) {
+		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "exactly one of transaction_id and account_id is required")
 		return
 	}
-	h.savePayment(w, r, before, login, body.TransactionID)
+	if body.TransactionID != nil {
+		h.savePayment(w, r, before, login, body.TransactionID)
+		return
+	}
+	occurredOn, err := parseOptionalDate(body.OccurredOn)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on must be YYYY-MM-DD")
+		return
+	}
+	in := RecordPaymentInput{AccountID: *body.AccountID, IncomeAccountID: body.IncomeAccountID}
+	if occurredOn != nil {
+		in.OccurredOn = *occurredOn
+	}
+	l, err := h.service.RecordPayment(r.Context(), before.ID, in)
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not record the payment")
+		return
+	}
+	l.UserLogin = login
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("💶 %s ha cobrado la licencia «%s» de %s (%.2f €) y la ha anotado en la contabilidad.",
+		h.actorLogin(r.Context()), l.Type, login, *l.Price))
+	httpapi.WriteJSON(w, http.StatusOK, l)
 }
 
 func (h *Handler) clearPayment(w http.ResponseWriter, r *http.Request) {

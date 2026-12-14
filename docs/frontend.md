@@ -2541,6 +2541,12 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
   (`setupDuesAndLicensesSection`, prefix `nt`/`et`).
 - Each section is a list of pending chips sent as `POST /users/{login}/dues`/`licenses` once the
   transaction itself is saved.
+- The licenses section can also **assign a license already asked for** to the payment: a list of
+  the licenses that are not paid yet (`GET /licenses?pending=payment`, read each time a dialog
+  opens) and "+ Asignar licencia pendiente de pago", which adds a chip. Those are tied to the
+  transaction when it is saved with `PUT /licenses/{id}/payment` (`transaction_id`), before any
+  new license is created, instead of creating one. It follows the same qualifying rule as adding a
+  license and is hidden when no license is waiting for payment.
 - Each section is hidden (`hidden`) until it could actually succeed: `sectionsFor` shows dues if
   this account or any account picked on a line has `allows_dues`, licenses if any has
   `allows_licenses`. This is re-evaluated whenever a line's picker changes and whenever a dialog
@@ -2737,12 +2743,53 @@ it — see [Accounting](backend-internals.md#accounting)).
 - Attribute changes are applied at once, each its own request, and reload the types. An error (an
   option in use, a change that would leave two items identical) is shown with its own message.
 
-### Licenses with no payment (`/socio`)
+### Licenses (`/licencias` and `/socio`)
 
-- On `/socio`, a real admin also has a "+ Licencia sin pago" button (`add-license-dialog`) that
-  records a license with no transaction (`POST /users/{login}/licenses` without `transaction_id`).
-- It is the way to register one the club didn't collect, such as someone federated elsewhere.
-- Licenses the club does collect are registered from their transaction on `/cuenta`, as above.
+#### The list (`/licencias`)
+
+- `/licencias` (`licencias.html`, `licenses.js`) is the club's view of every license, for admin and
+  board (`requireAnyRole`; sidebar link for both). It asks for `GET /licenses` with the year
+  (this one by default, "Todos" is also there; the years are those that have licenses plus this
+  one and the next) and "Pendientes" (por pagar, por tramitar, por entregar), and for `/users`
+  to put a name to each login, which is a link to `/socio`.
+- Each row says the price, whether it is paid, and when it was processed and delivered ("Pendiente"
+  until then, a badge "ampliación" on an extension). For an admin, "Tramitación" and, if the
+  license has a price, "Pago" open the two dialogs below. Board only reads.
+- Admin also has "Tipos de licencia y precios": the catalog with whether the club processes each
+  type, its ages, its prices by year and what it extends from. "Editar" opens a dialog (checkbox,
+  minimum and maximum age and the types it can be an extension of, saved together by `PUT
+  /license-types/{id}`) with, below, the prices: each one is its own request (`PUT` and `DELETE
+  /license-types/{id}/prices/{year}`), made at once, so "Guardar" does not touch them. A price or an
+  extension that would make a type dearer than the one it extends is refused by the API.
+
+#### The dialogs (`license-dialogs.js`)
+
+- `openLicenseProgressDialog(license, { who, onSaved })` asks for the date it was processed and the
+  date it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not yet").
+- `openLicensePaymentDialog(license, …)` records the payment in the accounting, as the payment of
+  a distribution is: it asks for the asset account the money went into (the last one used is
+  remembered) and the day, and for the income account only when several accept licenses
+  (`PUT /licenses/{id}/payment` with `account_id`). With no income account marked for licenses it
+  says so, and cannot save. For a paid license it only offers "Quitar el pago" (`DELETE`), which
+  leaves the transaction in Contabilidad.
+- They are built the first time they are opened (no markup on the pages) and used by `/licencias`
+  and `/socio`. `licenseStatusText(license)` is how the state reads ("por pagar 30,00 €,
+  tramitada, por entregar"; empty for a license of another federation, already done, with no
+  price).
+
+#### On `/socio`
+
+- A real admin has a "+ Licencia" button (`add-license-dialog`) that `POST`s a license. When the
+  type is processed by the club the dialog says the price of the type for the year and the ages it
+  is for; if the person has a processed license of the club that year that the chosen type can
+  extend, "¿Es una ampliación?" offers it, and the price shown is the difference. For any other type
+  it says that it is recorded as done, with no price. The API's refusals (a second license that
+  year, an age out of the range, no price for the year…) show with their own text in
+  `error-texts.js`.
+- In the "Historial como socio" a license says its state after its type, and has Tramitación and
+  Pago (only if it has a price) besides Editar and Borrar. `/perfil` shows the same state, with no
+  buttons.
+- Licenses can still be registered from the transaction that paid them on `/cuenta`, as above.
 
 ## Loading data in parallel
 

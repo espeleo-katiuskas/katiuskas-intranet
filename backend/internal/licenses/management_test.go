@@ -268,6 +268,92 @@ func TestProgressAndPayment(t *testing.T) {
 	}
 }
 
+func TestRecordPaymentWritesTheTransaction(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	l, err := m.request(t, "A BASICA", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash, income := testutil.LicenseAccounts(t, m.tx)
+	when := date("2026-12-10")
+
+	paid, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash, OccurredOn: when})
+	if err != nil || !paid.Paid || paid.TransactionID == nil {
+		t.Fatalf("record: %v, %+v", err, paid)
+	}
+	var cashAmount, incomeAmount float64
+	var description string
+	var occurred time.Time
+	if err := m.tx.QueryRow(ctx, `
+		SELECT t.description, t.occurred_at,
+			(SELECT amount FROM transaction_entries WHERE transaction_id = t.id AND account_id = $2),
+			(SELECT amount FROM transaction_entries WHERE transaction_id = t.id AND account_id = $3)
+		FROM transactions t WHERE t.id = $1`, *paid.TransactionID, cash, income).Scan(&description, &occurred, &cashAmount, &incomeAmount); err != nil {
+		t.Fatal(err)
+	}
+	if cashAmount != 30 || incomeAmount != -30 || !occurred.Equal(when) || description == "" {
+		t.Errorf("unexpected transaction: %q %v %v %v", description, occurred, cashAmount, incomeAmount)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash}); !errors.Is(err, licenses.ErrAlreadyPaid) {
+		t.Errorf("expected ErrAlreadyPaid, got %v", err)
+	}
+}
+
+func TestRecordPaymentAccountRules(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	l, err := m.request(t, "A BASICA", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
+		IssuedDate: date("2025-02-01"), Year: 2025})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash, income := testutil.LicenseAccounts(t, m.tx)
+
+	if _, err := m.svc.RecordPayment(ctx, free.ID, licenses.RecordPaymentInput{AccountID: cash}); !errors.Is(err, licenses.ErrNothingToPay) {
+		t.Errorf("expected ErrNothingToPay, got %v", err)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: 999999999}); !errors.Is(err, licenses.ErrUnknownAccount) {
+		t.Errorf("expected ErrUnknownAccount, got %v", err)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: income}); !errors.Is(err, licenses.ErrAccountNotAsset) {
+		t.Errorf("expected ErrAccountNotAsset, got %v", err)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash, IncomeAccountID: &cash}); !errors.Is(err, licenses.ErrNotLicenseAccount) {
+		t.Errorf("expected ErrNotLicenseAccount, got %v", err)
+	}
+	// With a second account that accepts licenses the income account has to be said.
+	var second int64
+	if err := m.tx.QueryRow(ctx, `INSERT INTO accounts (name, code, type, allows_licenses, position) VALUES ('B','TEST-LICENSES-2','income',true,2) RETURNING id`).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash}); !errors.Is(err, licenses.ErrIncomeAccountRequired) {
+		t.Errorf("expected ErrIncomeAccountRequired, got %v", err)
+	}
+	if got, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: cash, IncomeAccountID: &second}); err != nil || !got.Paid {
+		t.Errorf("naming the income account: %v, %+v", err, got)
+	}
+}
+
+func TestRecordPaymentWithNoLicenseAccount(t *testing.T) {
+	m := newMgmt(t)
+	l, err := m.request(t, "A BASICA", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cash int64
+	if err := m.tx.QueryRow(context.Background(), `INSERT INTO accounts (name, code, type, position) VALUES ('C','TEST-CASH-ONLY','asset',1) RETURNING id`).Scan(&cash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.svc.RecordPayment(context.Background(), l.ID, licenses.RecordPaymentInput{AccountID: cash}); !errors.Is(err, licenses.ErrNoLicenseAccount) {
+		t.Errorf("expected ErrNoLicenseAccount, got %v", err)
+	}
+}
+
 func TestUpdateTypeRules(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
@@ -479,8 +565,28 @@ func TestHandlerManagement(t *testing.T) {
 	if got := list(board, "?pending=payment"); got != 0 {
 		t.Errorf("expected nothing pending payment, got %d", got)
 	}
+	if rec := doRequest(mux, http.MethodPut, path+"/payment", admin, map[string]any{"transaction_id": 1, "account_id": 1}); rec.Code != http.StatusBadRequest {
+		t.Errorf("both ways at once must be 400, got %d", rec.Code)
+	}
 	if rec := doRequest(mux, http.MethodDelete, path+"/payment", admin, nil); rec.Code != http.StatusOK {
 		t.Errorf("unpay: %d %s", rec.Code, rec.Body.String())
+	}
+	cash, income := testutil.LicenseAccounts(t, tx)
+	// The transaction made above for the payment has left a second account that accepts licenses.
+	if rec := doRequest(mux, http.MethodPut, path+"/payment", admin, map[string]any{"account_id": cash}); rec.Code != http.StatusConflict {
+		t.Errorf("expected 409 income_account_required, got %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(mux, http.MethodPut, path+"/payment", admin, map[string]any{"account_id": cash, "income_account_id": income, "occurred_on": "2026-12-10"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("record the payment: %d %s", rec.Code, rec.Body.String())
+	}
+	var paid licenses.License
+	_ = json.Unmarshal(rec.Body.Bytes(), &paid)
+	if !paid.Paid || paid.TransactionID == nil {
+		t.Errorf("expected it paid, got %+v", paid)
+	}
+	if rec := doRequest(mux, http.MethodPut, path+"/payment", admin, map[string]any{"account_id": cash, "income_account_id": income}); rec.Code != http.StatusConflict {
+		t.Errorf("expected 409 license_already_paid, got %d: %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPut, path+"/payment", board, map[string]any{"transaction_id": 1}); rec.Code != http.StatusForbidden {
 		t.Errorf("board must not record payments, got %d", rec.Code)

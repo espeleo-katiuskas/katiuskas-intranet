@@ -69,8 +69,12 @@
               </div>
             </div>
             <div class="field span-2" data-roles="admin" id="nt-licenses-field" hidden>
-              <label>Licencias nuevas a registrar en esta transacción</label>
+              <label>Licencias que paga esta transacción</label>
               <div id="nt-licenses-chips"></div>
+              <div class="role-add-row" id="nt-assign-license-row" hidden>
+                <select id="nt-assign-license"></select>
+                <button type="button" class="btn btn-secondary btn-small" id="nt-assign-license-button">+ Asignar licencia pendiente de pago</button>
+              </div>
               <div class="role-add-row">
                 <input type="text" id="nt-license-user" list="nt-license-user-options" autocomplete="off" placeholder="Socio…">
                 <datalist id="nt-license-user-options"></datalist>
@@ -139,8 +143,12 @@
             <div class="field span-2" data-roles="admin" id="et-licenses-field" hidden>
               <label>Licencias de esta transacción</label>
               <div id="et-licenses-existing"></div>
-              <p class="hint" id="et-licenses-hint">Las ya registradas aparecen arriba y no se pueden quitar desde este diálogo; aquí solo se añaden licencias nuevas.</p>
+              <p class="hint" id="et-licenses-hint">Las ya registradas aparecen arriba y no se pueden quitar desde este diálogo; aquí solo se añaden licencias, nuevas o ya pedidas y pendientes de pago.</p>
               <div id="et-licenses-chips"></div>
+              <div class="role-add-row" id="et-assign-license-row" hidden>
+                <select id="et-assign-license"></select>
+                <button type="button" class="btn btn-secondary btn-small" id="et-assign-license-button">+ Asignar licencia pendiente de pago</button>
+              </div>
               <div class="role-add-row">
                 <input type="text" id="et-license-user" list="et-license-user-options" autocomplete="off" placeholder="Socio…">
                 <datalist id="et-license-user-options"></datalist>

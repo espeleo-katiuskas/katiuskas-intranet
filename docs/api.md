@@ -340,12 +340,19 @@ Directiva).
   - returns: 200 `License`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_date`; 404 `not_found`;
     409 `delivered_not_processed`
-- **PUT** `/licenses/{id}/payment` — *Admin*. Records the transaction that paid it (it needs an
-  entry on an `allows_licenses` account).
-  - body: `transaction_id*`
+- **PUT** `/licenses/{id}/payment` — *Admin*. Records the payment, in one of two ways. With
+  `transaction_id` it ties the license to a transaction already in the accounting (it needs an
+  entry on an `allows_licenses` account). With `account_id`, the asset account the money went
+  into, it records the transaction itself: the price goes into that account and out of the
+  income account that accepts licenses (`income_account_id` says which when several do), on
+  `occurred_on` (today by default). Exactly one of the two is sent.
+  - body: `transaction_id`, or `account_id*`, `income_account_id`, `occurred_on`
   - returns: 200 `License`
-  - errors: 400 `invalid_id`, `invalid_body`, `missing_fields`, `unknown_transaction`;
-    404 `not_found`; 409 `nothing_to_pay`, `transaction_not_for_licenses`
+  - errors: 400 `invalid_id`, `invalid_body`, `missing_fields`, `invalid_date`,
+    `unknown_transaction`, `unknown_account`, `account_not_asset`; 404 `not_found`;
+    409 `nothing_to_pay`, `license_already_paid`, `transaction_not_for_licenses`,
+    `no_license_account`, `income_account_required`, `not_a_license_account`,
+    `account_has_children`
 - **DELETE** `/licenses/{id}/payment` — *Admin*. Takes the payment back; the transaction stays.
   - returns: 200 `License`
 - **GET** `/license-types` — *Admin*. Catalog of license types.

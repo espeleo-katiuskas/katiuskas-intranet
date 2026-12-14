@@ -124,6 +124,11 @@ async function loadCatalogs() {
 function setupDuesAndLicensesSection(prefix) {
   let pendingDues = [];
   let pendingLicenses = [];
+  // The licenses already asked for and not paid yet that this transaction pays, as chosen from the
+  // list (`unpaid`, read from the API): { id, label }. They are tied to the transaction when it is
+  // saved, with PUT /licenses/{id}/payment, instead of being created.
+  let pendingAssigned = [];
+  let unpaid = [];
 
   function renderDueChips() {
     document.getElementById(`${prefix}-dues-chips`).innerHTML = pendingDues
@@ -135,13 +140,48 @@ function setupDuesAndLicensesSection(prefix) {
   }
 
   function renderLicenseChips() {
-    document.getElementById(`${prefix}-licenses-chips`).innerHTML = pendingLicenses
+    const chip = (label, attr, index) =>
+      `<span class="badge-removable">${escapeHtml(label)}<button type="button" ${attr}="${index}" title="Quitar">×</button></span>`;
+    document.getElementById(`${prefix}-licenses-chips`).innerHTML = [
+      ...pendingAssigned.map((l, i) => chip(l.label, 'data-remove-assigned', i)),
+      ...pendingLicenses.map((l, i) => chip(l.label, 'data-remove-license', i)),
+    ].join('');
+    renderAssignOptions();
+  }
+
+  // The licenses that can still be assigned: the unpaid ones not already chosen.
+  function renderAssignOptions() {
+    const chosen = new Set(pendingAssigned.map((l) => l.id));
+    const available = unpaid.filter((l) => !chosen.has(l.id));
+    document.getElementById(`${prefix}-assign-license`).innerHTML = available
       .map(
-        (license, index) =>
-          `<span class="badge-removable">${escapeHtml(license.label)}<button type="button" data-remove-license="${index}" title="Quitar">×</button></span>`,
+        (l) =>
+          `<option value="${l.id}">${escapeHtml(`${personName(l.user_login)} · ${l.type} · ${l.year} · ${formatCurrency(l.price)}`)}</option>`,
       )
       .join('');
+    document.getElementById(`${prefix}-assign-license-row`).hidden =
+      !canAdd.licenses || available.length === 0;
   }
+
+  async function loadUnpaid() {
+    try {
+      unpaid = await apiFetch('/licenses?pending=payment');
+    } catch {
+      unpaid = [];
+    }
+    renderAssignOptions();
+  }
+
+  document.getElementById(`${prefix}-assign-license-button`).addEventListener('click', () => {
+    const id = Number(document.getElementById(`${prefix}-assign-license`).value);
+    const license = unpaid.find((l) => l.id === id);
+    if (!license) return;
+    pendingAssigned.push({
+      id,
+      label: `${personName(license.user_login)} · ${license.type} · ${license.year}`,
+    });
+    renderLicenseChips();
+  });
 
   document.getElementById(`${prefix}-dues-chips`).addEventListener('click', (event) => {
     const button = event.target.closest('button[data-remove-due]');
@@ -151,6 +191,12 @@ function setupDuesAndLicensesSection(prefix) {
   });
 
   document.getElementById(`${prefix}-licenses-chips`).addEventListener('click', (event) => {
+    const assigned = event.target.closest('button[data-remove-assigned]');
+    if (assigned) {
+      pendingAssigned.splice(Number(assigned.dataset.removeAssigned), 1);
+      renderLicenseChips();
+      return;
+    }
     const button = event.target.closest('button[data-remove-license]');
     if (!button) return;
     pendingLicenses.splice(Number(button.dataset.removeLicense), 1);
@@ -272,6 +318,7 @@ function setupDuesAndLicensesSection(prefix) {
   function reset() {
     pendingDues = [];
     pendingLicenses = [];
+    pendingAssigned = [];
     editedYearInputs.clear();
     renderDueChips();
     renderLicenseChips();
@@ -283,6 +330,7 @@ function setupDuesAndLicensesSection(prefix) {
   function syncYears() {
     editedYearInputs.clear();
     fillYears();
+    loadUnpaid();
   }
 
   // Each section shows up for one of two reasons, tracked separately:
@@ -318,6 +366,7 @@ function setupDuesAndLicensesSection(prefix) {
     licensesField.hidden = !(canAdd.licenses || existing.licenses.length);
     duesAddRow.hidden = !canAdd.dues;
     licensesAddRow.hidden = !canAdd.licenses;
+    renderAssignOptions();
     if (duesHint) duesHint.hidden = !canAdd.dues;
     if (licensesHint) licensesHint.hidden = !canAdd.licenses;
     flagsHint.hidden = canAdd.dues || canAdd.licenses;
@@ -332,8 +381,9 @@ function setupDuesAndLicensesSection(prefix) {
     }
     if (!licenses) {
       pendingLicenses = [];
-      renderLicenseChips();
+      pendingAssigned = [];
     }
+    renderLicenseChips();
     applyVisibility();
   }
 
@@ -386,6 +436,16 @@ function setupDuesAndLicensesSection(prefix) {
         errors.push(`cuota de ${due.label}: ${err.message}`);
       }
     }
+    for (const license of pendingAssigned) {
+      try {
+        await apiFetch(`/licenses/${license.id}/payment`, {
+          method: 'PUT',
+          body: JSON.stringify({ transaction_id: transactionId }),
+        });
+      } catch (err) {
+        errors.push(`licencia de ${license.label}: ${err.message}`);
+      }
+    }
     for (const license of pendingLicenses) {
       try {
         await apiFetch(`/users/${license.login}/licenses`, {
@@ -403,12 +463,14 @@ function setupDuesAndLicensesSection(prefix) {
       }
     }
     reset();
+    loadUnpaid();
     return errors;
   }
 
   renderDueChips();
   renderLicenseChips();
   setVisibility({ dues: false, licenses: false });
+  loadUnpaid();
   return { reset, submitPending, setVisibility, setExisting, syncYears };
 }
 

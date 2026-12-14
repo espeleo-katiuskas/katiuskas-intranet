@@ -104,6 +104,11 @@ const texts = {
     'Una licencia a la que se puede ampliar tiene que costar más que aquella de la que viene.',
   self_extension: 'Un tipo de licencia no puede ser ampliación de sí mismo.',
   delivered_not_processed: 'Una licencia no se puede entregar antes de tramitarla.',
+  license_already_paid: 'Esta licencia ya está pagada: quita antes el pago.',
+  no_license_account:
+    'No hay ninguna cuenta de ingresos marcada para licencias (se marca al editar la cuenta, en Contabilidad).',
+  income_account_required: 'Hay varias cuentas para licencias: indica en cuál se ingresa.',
+  not_a_license_account: 'La cuenta de ingresos elegida no admite licencias.',
   nothing_to_pay: 'Esta licencia no tiene precio: el club no la ha cobrado.',
   license_has_extension: 'Esta licencia tiene una ampliación: bórrala antes.',
   invalid_pending: 'El filtro de pendientes no es válido.',

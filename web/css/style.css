@@ -2847,3 +2847,12 @@ html.map-is-expanded {
     min-width: 9rem;
   }
 }
+
+/* A list of checkboxes (the types a license type can be an extension of): as many columns as fit. */
+.check-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.check-item { display: flex; align-items: center; gap: 6px; font-weight: normal; }

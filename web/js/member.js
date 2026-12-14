@@ -2,6 +2,7 @@ import {
   hasAnyRole,
   apiFetch,
   escapeHtml,
+  formatCurrency,
   formatDate,
   startImpersonation,
   roleLabel,
@@ -18,6 +19,7 @@ import { itemLabel } from './material-common.js';
 import { initSessionsPanel } from './sessions-panel.js';
 import { initUserFilesBrowser } from './user-files.js';
 import { initLicenseFiles } from './license-files.js';
+import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
 import { trackDirtyFields, markFieldsClean } from './form-dirty.js';
 import { initPersonHistory } from './person-history.js';
 import { loadTimelineData, renderTimelineRow } from './timeline.js';
@@ -433,32 +435,95 @@ document.getElementById('el-license-type').addEventListener('change', (event) =>
   document.getElementById('el-other-detail-field').hidden = !chosen?.is_other;
 });
 
-// "+ Licencia sin pago": a license not tied to any transaction, the only
-// way to record one the club didn't collect (someone federated
-// elsewhere) — POST /users/{login}/licenses without a transaction_id.
-// The ones the club does collect are registered from their transaction,
-// in Contabilidad. The button lives in the admin-only panel below, so
-// it doesn't exist for anyone else.
+// "+ Licencia": POST /users/{login}/licenses. Of a type the club processes it makes a request, with
+// the price of that type for the year (an extension, the difference with the license it extends); of
+// any other type, a license somebody got elsewhere, already done and with no price. Paying it,
+// processing it and delivering it are done from its row of the history below, or from /licencias.
+// The button lives in the admin-only panel below, so it doesn't exist for anyone else.
 const addLicenseDialog = document.getElementById('add-license-dialog');
 initModal(addLicenseDialog);
+
+// The licenses of the club of the year that the chosen type can extend: processed, of a type the
+// club processes, and not extended yet.
+function extensionCandidates(type, year) {
+  const extended = new Set(
+    Object.values(licensesById)
+      .map((l) => l.extends_license_id)
+      .filter(Boolean),
+  );
+  return Object.values(licensesById).filter(
+    (l) =>
+      l.year === year &&
+      l.processed_on &&
+      !extended.has(l.id) &&
+      licenseTypesById[l.license_type_id]?.can_process &&
+      type?.extendable_from.includes(l.license_type_id),
+  );
+}
+
+function priceOf(type, year) {
+  return type?.prices.find((p) => p.year === year)?.price ?? null;
+}
+
+// Rebuilt whenever the type or the year change: the other detail ("Otra"), the license it could
+// extend, and what it would cost.
+function refreshAddLicenseForm() {
+  const type = licenseTypesById[Number(document.getElementById('al-license-type').value)];
+  const year = Number(document.getElementById('al-year').value);
+  document.getElementById('al-other-detail-field').hidden = !type?.is_other;
+
+  const select = document.getElementById('al-extends');
+  const chosen = select.value;
+  const candidates = type?.can_process ? extensionCandidates(type, year) : [];
+  select.innerHTML =
+    '<option value="">No: es una licencia nueva</option>' +
+    candidates
+      .map((l) => `<option value="${l.id}">${escapeHtml(`${l.type}, ${l.year}`)}</option>`)
+      .join('');
+  if (candidates.some((l) => String(l.id) === chosen)) select.value = chosen;
+  document.getElementById('al-extends-field').hidden = candidates.length === 0;
+
+  let info;
+  if (!type) {
+    info = '';
+  } else if (!type.can_process) {
+    info =
+      'El club no tramita este tipo: se anota como una licencia ya tramitada y entregada, sin precio.';
+  } else {
+    const price = priceOf(type, year);
+    const base = licensesById[Number(select.value)];
+    const basePrice = base ? priceOf(licenseTypesById[base.license_type_id], year) : null;
+    if (price == null) {
+      info = `El club no tiene fijado el precio de este tipo para ${year}.`;
+    } else if (base && basePrice != null) {
+      info = `Precio de la ampliación: ${formatCurrency(price - basePrice)} (${formatCurrency(price)} menos ${formatCurrency(basePrice)}).`;
+    } else {
+      info = `Precio: ${formatCurrency(price)}.`;
+    }
+    if (type.min_age != null || type.max_age != null) {
+      info += ` Para ${type.max_age == null ? `${type.min_age} años o más` : `${type.min_age ?? 0} a ${type.max_age} años`}.`;
+    }
+  }
+  document.getElementById('al-info').textContent = info;
+}
+
 if (isRealAdmin) {
   document.getElementById('add-license-button').addEventListener('click', () => {
     document.getElementById('al-license-type').innerHTML = licenseTypeOptions(
       allLicenseTypes[0]?.id,
     );
-    document.getElementById('al-other-detail-field').hidden =
-      !licenseTypesById[allLicenseTypes[0]?.id]?.is_other;
     document.getElementById('al-other-detail').value = '';
     document.getElementById('al-issued-date').value = today();
     document.getElementById('al-year').value = new Date().getFullYear();
+    document.getElementById('al-extends').value = '';
+    refreshAddLicenseForm();
     openModal(addLicenseDialog);
     document.getElementById('al-license-type').focus();
   });
 
-  document.getElementById('al-license-type').addEventListener('change', (event) => {
-    document.getElementById('al-other-detail-field').hidden =
-      !licenseTypesById[Number(event.target.value)]?.is_other;
-  });
+  for (const id of ['al-license-type', 'al-year', 'al-extends']) {
+    document.getElementById(id).addEventListener('change', refreshAddLicenseForm);
+  }
 
   document.getElementById('save-add-license').addEventListener('click', async () => {
     const licenseTypeId = Number(document.getElementById('al-license-type').value);
@@ -474,6 +539,7 @@ if (isRealAdmin) {
       showError('Indica la fecha de obtención y el año que cubre.');
       return;
     }
+    const extendsId = Number(document.getElementById('al-extends').value) || null;
     const button = document.getElementById('save-add-license');
     button.disabled = true;
     try {
@@ -484,6 +550,7 @@ if (isRealAdmin) {
           other_detail: chosen?.is_other ? otherDetail : null,
           issued_date: issuedDate,
           year,
+          extends_license_id: extendsId,
         }),
       });
       showFeedback('Licencia añadida.');
@@ -592,6 +659,8 @@ function renderTimelineEvent(event) {
     `;
   } else if (isRealAdmin && event.type === 'license') {
     actions = `
+      <button type="button" class="btn btn-secondary btn-small" data-license-progress="${event.license.id}">Tramitación</button>
+      ${event.license.price == null ? '' : `<button type="button" class="btn btn-secondary btn-small" data-license-payment="${event.license.id}">Pago</button>`}
       <button type="button" class="btn btn-secondary btn-small" data-edit-license="${event.license.id}">Editar</button>
       <button type="button" class="btn btn-danger btn-small" data-delete-license="${event.license.id}">Borrar</button>
     `;
@@ -991,6 +1060,18 @@ document.getElementById('timeline-list').addEventListener('click', async (event)
           }),
         }),
     );
+    return;
+  }
+
+  const licenseStateButton = event.target.closest(
+    'button[data-license-progress], button[data-license-payment]',
+  );
+  if (licenseStateButton) {
+    const progress = licenseStateButton.dataset.licenseProgress;
+    const license = licensesById[Number(progress ?? licenseStateButton.dataset.licensePayment)];
+    const options = { onSaved: loadTimeline };
+    if (progress) openLicenseProgressDialog(license, options);
+    else openLicensePaymentDialog(license, options);
     return;
   }
 

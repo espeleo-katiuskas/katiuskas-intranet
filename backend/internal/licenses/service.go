@@ -322,6 +322,15 @@ func (s *Service) SetPayment(ctx context.Context, id int64, transactionID *int64
 	return s.repo.SetTransaction(ctx, id, transactionID)
 }
 
+// RecordPayment records the payment of a license in the accounting, in a transaction of its own
+// (see Repository.RecordPayment). The date defaults to today.
+func (s *Service) RecordPayment(ctx context.Context, id int64, in RecordPaymentInput) (License, error) {
+	if in.OccurredOn.IsZero() {
+		in.OccurredOn = time.Now()
+	}
+	return s.repo.RecordPayment(ctx, id, in)
+}
+
 // List returns the licenses of everybody that match the filter, with the
 // login of their owner.
 func (s *Service) List(ctx context.Context, f Filter) ([]License, error) {

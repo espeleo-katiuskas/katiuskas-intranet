@@ -1212,9 +1212,17 @@ paths:
     put:
       summary: Record the payment of a license
       description: >
-        Admin-only. transaction_id names the transaction that paid it, which
-        needs an entry on an account marked allows_licenses. A license with
-        no price (the club did not collect it) has nothing to pay.
+        Admin-only. Either transaction_id names a transaction already in the
+        accounting that paid it (it needs an entry on an account marked
+        allows_licenses), or account_id, the asset account the money went
+        into, makes the API record the payment: a transaction, dated
+        occurred_on (today if left out), with the price of the license going
+        into that account and out of the income account that accepts
+        licenses (income_account_id says which when several do; it can be
+        left out when only one does). Exactly one of transaction_id and
+        account_id is sent. A license with no price (the club did not
+        collect it) has nothing to pay, and one already paid has to have its
+        payment taken back first.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -1224,19 +1232,21 @@ paths:
           application/json:
             schema:
               type: object
-              required: [transaction_id]
               properties:
                 transaction_id: { type: integer }
+                account_id: { type: integer }
+                income_account_id: { type: integer }
+                occurred_on: { type: string, format: date }
       responses:
         "200":
           description: The license
           content:
             application/json:
               schema: { $ref: "#/components/schemas/License" }
-        "400": { description: "invalid_id, invalid_body, missing_fields or unknown_transaction." }
+        "400": { description: "invalid_id, invalid_body, missing_fields, invalid_date, unknown_transaction, unknown_account or account_not_asset." }
         "403": { description: Only admin. }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "nothing_to_pay or transaction_not_for_licenses." }
+        "409": { description: "nothing_to_pay, license_already_paid, transaction_not_for_licenses, no_license_account (no account accepts licenses), income_account_required, not_a_license_account or account_has_children." }
     delete:
       summary: Take back the payment of a license
       description: >

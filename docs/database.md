@@ -556,7 +556,7 @@ one it comes from in every year both have a price (`extension_not_dearer`).
 Constraints:
 
 - primary key (license_type_id, year)
-- `license_type_id` → `license_types(id)`, `ON DELETE CASCADE`
+- `license_type_id` → `license_types(id)`
 - `year` between 1900 and 2200; `price` ≥ 0
 
 ### `license_type_extensions`
@@ -575,7 +575,7 @@ admin edits them.
 Constraints:
 
 - primary key (from_type_id, to_type_id)
-- both columns → `license_types(id)`, `ON DELETE CASCADE`
+- both columns → `license_types(id)`
 - `from_type_id` ≠ `to_type_id`
 
 ### `board_members`
@@ -2340,3 +2340,5 @@ at the end; that database has to be recreated when a new migration appears.
   tables `license_type_prices` (a price for each year) and `license_type_extensions` (seeded by
   zone, coverage and age band), and `price`, `processed_on`, `delivered_on` and `extends_license_id`
   on `licenses` (the existing ones are marked processed and delivered)
+- `00086_license_foreign_keys_restrict.sql`: the foreign keys that `00085` added are `ON DELETE
+  RESTRICT`, like every other

@@ -1172,13 +1172,15 @@ That is what `/socio` and `/perfil` show.
   real, independently meaningful record (proof of federation) even apart from its payment, so the
   transaction that paid for one can't be deleted out from under it at all.
 
-### Licenses with no payment
+### Licenses on `/socio`
 
-- `/socio` has a "+ Licencia sin pago" button (admin-only, in the same panel as the alta/baja
-  actions) opening a dialog that `POST`s a license with no `transaction_id`: the way to record one
-  the club didn't collect.
-- The ones it does collect are registered from their transaction, in Contabilidad (`/cuenta`).
-- The license then shows in the "Historial como socio" like any other, with Editar/Borrar.
+- `/socio` has a "+ Licencia" button (admin-only, in the same panel as the alta/baja actions)
+  opening a dialog that `POST`s a license, with no `transaction_id`: of a type the club processes
+  it is a request, of any other the record of one obtained elsewhere (see "Licenses" in
+  `architecture.md`). Paying it is done afterwards, from its row.
+- Licenses can also be registered from the transaction that paid them, in Contabilidad (`/cuenta`).
+- The license shows in the "Historial como socio" like any other, with its state (paid, processed,
+  delivered) and Tramitación, Pago, Editar and Borrar. More in "Licenses" of `frontend.md`.
 
 ## Temporary leaves
 

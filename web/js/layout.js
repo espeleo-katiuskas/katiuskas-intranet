@@ -46,6 +46,12 @@ const NAV_ITEMS = [
     icon: '<circle cx="8.5" cy="7.5" r="3"/><path d="M3 19c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6"/><circle cx="16.5" cy="8.5" r="2.3"/><path d="M15 12.2c2.6.4 4.5 2.7 4.5 5.8"/>',
   },
   {
+    href: '/licencias',
+    label: 'Licencias',
+    roles: ['admin', 'board'],
+    icon: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.4-1.6 1.7-2.5 3-2.5s2.6.9 3 2.5"/><line x1="14.5" y1="10" x2="18" y2="10"/><line x1="14.5" y1="13.5" x2="17" y2="13.5"/>',
+  },
+  {
     href: '/actividades',
     label: 'Actividades',
     icon: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><line x1="3.5" y1="9.5" x2="20.5" y2="9.5"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/>',

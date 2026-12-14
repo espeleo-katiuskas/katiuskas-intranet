@@ -4,6 +4,7 @@
 // the records it was built from, which /socio's own actions need to look up.
 
 import { apiFetch, escapeHtml, formatDate, positionLabels } from './api.js';
+import { licenseStatusText } from './license-dialogs.js';
 
 // Which events are "cambios de estado" (alta, baja, inicio/fin de baja
 // temporal), not licenses or board terms, which have their own independent
@@ -105,7 +106,13 @@ async function loadTimelineData(login, memberships) {
   const licenses = await apiFetch(`/users/${login}/licenses`).catch(() => []);
   const licensesById = Object.fromEntries(licenses.map((l) => [l.id, l]));
   for (const l of licenses) {
-    events.push({ date: l.issued_date, type: 'license', license: l, reason: l.type });
+    const status = licenseStatusText(l);
+    events.push({
+      date: l.issued_date,
+      type: 'license',
+      license: l,
+      reason: status ? `${l.type} — ${status}` : l.type,
+    });
   }
 
   const dues = await apiFetch(`/users/${login}/dues`).catch(() => []);

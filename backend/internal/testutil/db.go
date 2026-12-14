@@ -457,6 +457,28 @@ func MaterialAccounts(t *testing.T, tx pgx.Tx) int64 {
 	return upsert("TEST-MATERIAL-CASH", "asset", false, false)
 }
 
+// LicenseAccounts makes sure an income account that accepts licenses (allows_licenses) exists and
+// returns its id with the id of an asset account to pay into. Calling it again in the same
+// transaction finds them.
+func LicenseAccounts(t *testing.T, tx pgx.Tx) (cash, income int64) {
+	t.Helper()
+	upsert := func(code, kind string, licenses bool) int64 {
+		var id int64
+		err := tx.QueryRow(context.Background(), `
+			INSERT INTO accounts (name, code, type, allows_licenses, position)
+			VALUES ($1, $1, $2::account_type, $3, 1)
+			ON CONFLICT (code) DO UPDATE SET type = EXCLUDED.type
+			RETURNING id
+		`, code, kind, licenses).Scan(&id)
+		if err != nil {
+			t.Fatalf("insert test account %q: %v", code, err)
+		}
+		return id
+	}
+	income = upsert("TEST-LICENSES-INCOME", "income", true)
+	return upsert("TEST-LICENSES-CASH", "asset", false), income
+}
+
 // RoleID looks up a system role's id by name (they're seeded by migration
 // 00003: "admin", "board", "member", "former_member").
 func RoleID(t *testing.T, tx pgx.Tx, name string) int64 {

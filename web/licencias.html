@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licencias — Club de Espeleología Katiuskas</title>
+<link rel="icon" type="image/png" href="/images/logo-katiuskas.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/images/icon-192.png">
+<meta name="theme-color" content="#b4732e">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main-column">
+    <header class="topbar" id="topbar"></header>
+    <main class="content">
+      <div class="section-header">
+        <div>
+          <h1>Licencias federativas</h1>
+          <p class="subtitle">Lo que se ha pedido, pagado, tramitado y entregado de cada licencia.</p>
+        </div>
+      </div>
+
+      <p class="filter-bar">
+        <span class="field">
+          <label for="year-select">Año</label>
+          <select id="year-select"></select>
+        </span>
+        <span class="field">
+          <label for="pending-select">Pendientes</label>
+          <select id="pending-select">
+            <option value="">Todas</option>
+            <option value="payment">Por pagar</option>
+            <option value="processing">Por tramitar</option>
+            <option value="delivery">Por entregar</option>
+          </select>
+        </span>
+      </p>
+
+      <p id="feedback" class="success-message" hidden></p>
+
+      <div class="table-wrap">
+        <table class="stack-on-phone" id="licenses-table">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Licencia</th>
+              <th>Año</th>
+              <th class="nowrap">Precio</th>
+              <th>Pago</th>
+              <th>Tramitada</th>
+              <th>Entregada</th>
+              <th data-roles="admin"></th>
+            </tr>
+          </thead>
+          <tbody id="licenses-body"></tbody>
+        </table>
+      </div>
+      <p class="hint" data-roles="admin">
+        Una licencia se pide desde la ficha de la persona (<em>+ Licencia</em>). Solo cuenta como
+        federada cuando está tramitada.
+      </p>
+
+      <div data-roles="admin">
+        <div class="section-header">
+          <h2>Tipos de licencia y precios</h2>
+        </div>
+        <p class="hint">
+          El club solo puede tramitar los tipos marcados, y el precio se fija para cada año natural.
+          Una ampliación se paga por la diferencia de precio entre las dos licencias, así que el tipo
+          al que se amplía tiene que costar siempre más que aquel de donde viene.
+        </p>
+        <div class="table-wrap">
+          <table class="stack-on-phone" id="types-table">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Tramita el club</th>
+                <th>Edad</th>
+                <th>Precios</th>
+                <th>Se amplía desde</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="types-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <dialog id="type-dialog" class="panel modal">
+        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
+        <h3 id="type-dialog-title">Tipo de licencia</h3>
+        <div class="field-grid">
+          <div class="field">
+            <label class="check-item"><input id="type-can-process" type="checkbox"> El club puede tramitarla</label>
+          </div>
+          <div class="field">
+            <label for="type-min-age">Edad mínima</label>
+            <input id="type-min-age" type="number" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="type-max-age">Edad máxima</label>
+            <input id="type-max-age" type="number" min="0" step="1">
+          </div>
+        </div>
+        <p class="hint">La edad es la que cumple la persona el año que cubre la licencia (ese año
+          menos el de su nacimiento). Sin límite, déjala vacía.</p>
+        <h4>Se puede pedir como ampliación de</h4>
+        <div id="type-extendable" class="check-list"></div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-small" id="save-type">Guardar</button>
+          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
+        </div>
+        <h4>Precio por año</h4>
+        <div id="type-prices"></div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="price-year">Año</label>
+            <input id="price-year" type="number" min="1900" max="2200" step="1">
+          </div>
+          <div class="field">
+            <label for="price-amount">Precio (€)</label>
+            <input id="price-amount" type="number" min="0" step="0.01">
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-secondary btn-small" id="save-price">Poner precio</button>
+        </div>
+      </dialog>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/licenses.js"></script>
+</body>
+</html>
