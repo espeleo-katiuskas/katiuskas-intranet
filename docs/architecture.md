@@ -614,9 +614,66 @@ validation lives in `licenses.Service.Create`, because a `CHECK` cannot reach
 - `year` is the calendar year it actually covers, not always that of `issued_date` (a license
   requested in December usually covers the following year). It is valid until December 31st of its
   `year`: `valid_until` is computed in Go and never stored, like the age category.
-- `transaction_id` points at the transaction that paid for it (see "Accounting") and is not
-  editable afterward: correcting type, date or year is a different action from deciding which
-  payment it belongs to.
+- `transaction_id` points at the transaction that paid for it (see "Accounting"). `PUT
+  /licenses/{id}` does not touch it: correcting type, date or year is a different action from
+  deciding which payment it belongs to. It is set and taken back by `PUT` and `DELETE
+  /licenses/{id}/payment`.
+
+**Requests, payment, processing and delivery**
+
+A license is managed like a distribution's order, with three things that are recorded apart:
+
+- *Paid*: the license has a `transaction_id`. It is owed when it has a `price`, frozen when the
+  license is entered (null = the club did not collect it, so there is nothing to pay and
+  `nothing_to_pay` if somebody tries). The transaction needs an entry on an `allows_licenses`
+  account, as always.
+- *Processed* (`processed_on`, "tramitada": the club has asked the federation for it) and
+  *delivered* (`delivered_on`, it has reached the person): dates, null while it has not
+  happened, changed together by `PUT /licenses/{id}/progress`. A license is not delivered before it
+  is processed (`delivered_not_processed`, and a `CHECK`). Neither depends on payment.
+- Only a license that has been **processed** makes somebody federated (`CurrentByUser`,
+  `CurrentByUsers`, `IsCurrentlyFederated`): a request still waiting does not.
+
+What the club can do is in the catalog: `license_types.can_process` and, for each calendar year,
+its price (`license_type_prices`; an admin sets them with `PUT /license-types/{id}` and `PUT
+/license-types/{id}/prices/{year}`). `Service.Create` decides what a new license is from its type:
+
+- A type the club processes starts as a **request**: `price` is the price of the type for the
+  license's `year` (or the one the admin gives; with none for that year, `no_price_for_year`), and
+  it is not processed or delivered unless the body says so.
+- Any other type is a license obtained elsewhere that is only being recorded: no price (sending
+  one is `price_not_allowed`) and `processed_on` and `delivered_on` are its `issued_date`.
+
+**Age**
+
+A type may be for an age range (`license_types.min_age`, `max_age`: the Infantil types are 0 to 13,
+the Juvenil ones 14 to 17 and the adult ones, those ending in BASICA or PLUS, 18 or more; the others
+have no limit). The age is the one the person reaches in the year the license covers, that year
+minus the year of birth, and `Service.Create` refuses a person outside the range
+(`age_out_of_range`).
+
+**One license per year, and extensions**
+
+A person has one license per year **of those the club processes** (`license_in_year`); licenses of
+any other type (obtained elsewhere) are not limited: there may be several in a year, they are never
+extended and never extend one (`not_an_extension`, `invalid_extension`). If they already have one of
+the club's, the way to get a better one is an **extension** ("ampliación"): `extends_license_id`
+names the license being extended, which must be one of the club's, of the same person and year
+(`invalid_extension`), already processed (`extended_not_processed`) and not extended yet
+(`already_extended`; the unique index on the column says the same), and the new type has to be
+one that can extend its type (`not_an_extension`). Which can is the table `license_type_extensions`:
+a zone extends into a larger one (A < B < B1) and a coverage into a larger one (BASICA < PLUS) of
+the same age band; it is seeded that way and editable (`extendable_from` of the type). An extension
+is a license of its own, with its own price (by default the price of its type for the year minus the
+price, that year, of the type it extends: the difference), payment, processing and delivery. Since
+an extension is paid as a difference, a type that can be extended into another is always cheaper
+than it: Go refuses (`extension_not_dearer`) a price or a list of extensions that breaks it in some
+year in which both have a price. The license in force for a year is the last processed one of the
+chain; the one extended cannot be deleted (`license_has_extension`) before it.
+
+`GET /licenses` (admin and board, `?year=` and `?pending=payment|processing|delivery`) lists every
+person's licenses to work through what is left. Writes stay admin only, as for the rest of the
+licenses.
 
 **Creation rules (`Service.Create`)**
 
@@ -642,8 +699,8 @@ validation lives in `licenses.Service.Create`, because a `CHECK` cannot reach
 **Use elsewhere**
 
 - `users.Service` adds to `User` only each person's license of the current year
-  (`licenses.Service.CurrentByUser`; one from another year does not count), whereas from the
-  member period it takes the most recent. That is what `GET /users` shows.
+  (`licenses.Service.CurrentByUser`; one from another year or not processed yet does not count),
+  whereas from the member period it takes the most recent. That is what `GET /users` shows.
 - In `/socio`, each license appears as one more event of the joining and leaving timeline, not in
   a separate section.
 

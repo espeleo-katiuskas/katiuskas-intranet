@@ -12,7 +12,7 @@ Contents:
 - [People, access and roles](#people-access-and-roles): `users`, `magic_link_tokens`, `tokens`,
   `roles`, `user_roles`
 - [Members](#members): `memberships`, `membership_leaves`, `membership_dues`, `licenses`,
-  `license_types`, `board_members`
+  `license_types`, `license_type_extensions`, `board_members`
 - [Activities](#activities): `activities`, `activity_participants`, `activity_guests`,
   `activity_places`, `activity_resources`, `holidays`
 - [Library](#library): `library_types`, `library_items`, `library_loans`, `library_comments`,
@@ -81,7 +81,10 @@ activities ──< activity_resources, activity_participants, activity_guests, m
            activity_places >── places
 activity_participants ──< activity_guests   (the person who invites them)
 material_items ──< material_movements        (material_item_quantities is a view of the two)
-license_types ──< licenses                material_types ──< material_items
+license_types ──< licenses ──< licenses (extends_license_id)
+license_types ──< license_type_extensions >── license_types
+license_types ──< license_type_prices   (one price for each year)
+material_types ──< material_items
 material_types ──< material_type_attributes ──< material_attribute_options
 library_types ──< library_items ──< library_loans, library_comments, library_resources
                                     (loans, comments and files point at users too)
@@ -472,18 +475,32 @@ license the club did not collect payment for.
 | `created_at` | timestamptz | no | now() |
 | `year` | integer | no |  |
 | `transaction_id` | bigint | yes |  |
+| `price` | numeric(10,2) | yes |  |
+| `processed_on` | date | yes |  |
+| `delivered_on` | date | yes |  |
+| `extends_license_id` | bigint | yes |  |
 
 Notes on the columns:
 
 - `other_detail`: Required if the type is "Otra" and forbidden for any other (validated by the
   service).
-- `issued_date`: When it was obtained; it need not fall in `year`.
+- `issued_date`: When it was obtained or requested; it need not fall in `year`.
+- `price`: What the club charges, frozen when the license is entered (from `license_type_prices` for
+  its `year`); null for a license the club did not collect, which has nothing to pay. At least 0.
+- `transaction_id`: Set means paid. It is set and taken back apart from the other columns.
+- `processed_on`, `delivered_on`: When the license was processed ("tramitada") and when it reached
+  the person; null while it has not happened. A `CHECK` keeps a license from being delivered without
+  being processed. The licenses that existed in migration 00085 have both, on their `issued_date`.
+- `extends_license_id`: The license of the same person and year that this one extends
+  ("ampliación"). A unique index allows one extension per license, so the extensions of a year form
+  a chain; the license being extended cannot be deleted first (`RESTRICT`).
 
 Constraints:
 
 - primary key (id)
 - `license_type_id` → `license_types(id)`
 - `transaction_id` → `transactions(id)`
+- `extends_license_id` → `licenses(id)`
 - `user_id` → `users(id)`: a person with it cannot be deleted
 
 Indexes:
@@ -507,11 +524,59 @@ the database and not in a Go enum so it can be extended with an `INSERT`.
 | `id` | bigint | no | identity |
 | `name` | text | no |  |
 | `is_other` | boolean | no | false |
+| `can_process` | boolean | no | false |
+| `min_age` | integer | yes |  |
+| `max_age` | integer | yes |  |
+
+`can_process` says whether the club itself can process ("tramitar") licenses of that type; its price
+is in `license_type_prices`. `min_age` and `max_age` bound the age of who gets it, measured as the
+`year` of the license minus the year of birth (no bound = no limit on that side; a `CHECK` keeps min
+≤ max): the seed gives the Infantil types 0 to 13, the Juvenil ones 14 to 17 and the adult ones
+(those ending in BASICA or PLUS) 18 or more, and the rest none. The seed leaves every type as not
+processable: an admin sets it and the prices.
 
 Constraints:
 
 - primary key (id)
 - unique (name)
+
+### `license_type_prices`
+
+What the club charges for a type, for each calendar year (the year the license covers). A type with
+no row for a year cannot be requested through the club that year. The price of an extension is the
+difference between the two prices of its year, so Go keeps the type extended into dearer than the
+one it comes from in every year both have a price (`extension_not_dearer`).
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `license_type_id` | bigint | no |  |
+| `year` | integer | no |  |
+| `price` | numeric(10,2) | no |  |
+
+Constraints:
+
+- primary key (license_type_id, year)
+- `license_type_id` → `license_types(id)`, `ON DELETE CASCADE`
+- `year` between 1900 and 2200; `price` ≥ 0
+
+### `license_type_extensions`
+
+Which type can be requested as an extension ("ampliación") of which: a row `(from_type_id,
+to_type_id)` says that a license of `from_type_id` can be extended into `to_type_id`. A zone can be
+extended into a larger one (A < B < B1) and a coverage into a larger one (BASICA < PLUS), within the
+same age band; migration 00085 seeds the 36 pairs of the 18 types by zone, coverage and band, and an
+admin edits them.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `from_type_id` | bigint | no |  |
+| `to_type_id` | bigint | no |  |
+
+Constraints:
+
+- primary key (from_type_id, to_type_id)
+- both columns → `license_types(id)`, `ON DELETE CASCADE`
+- `from_type_id` ≠ `to_type_id`
 
 ### `board_members`
 
@@ -2108,7 +2173,9 @@ Besides the schema, the migrations leave this data:
 - `roles`: `admin`, `board`, `member`, `former_member` (system roles, the last three automatic),
   `material`, `money` and `biblioteca` (who looks after the library).
 - `license_types`: 24 types (zones A, B and B1 × BASICA and PLUS × adulto, Infantil and Juvenil,
-  plus ZERO, ASEDEB, FAE, FERM, FMM and "Otra").
+  plus ZERO, ASEDEB, FAE, FERM, FMM and "Otra"), none of them processable by the club until an
+  admin sets it, with the age ranges of the adult, Infantil and Juvenil ones, and the 36
+  extensions between them in `license_type_extensions`.
 - `areas`: the 195 states of the UN (193 members and 2 observers, by their ISO 3166-1 code) and, for
   Spain, its 19 autonomous communities and cities, 52 provinces and 8,132 municipalities of the INE
   (1 January 2025), in migration `00062`; and migration `00074` takes out the province and the
@@ -2269,3 +2336,7 @@ at the end; that database has to be recreated when a new migration appears.
   a foreign key, converted in the same migration, which can be undone
 - `00084_activity_places_no_catalogue_key.sql`: drops the foreign key from `activity_places` to
   `catalogue.places`, the last thing that crossed from the club's tables into the catalogue's
+- `00085_license_management.sql`: `can_process`, `min_age` and `max_age` on `license_types`, the
+  tables `license_type_prices` (a price for each year) and `license_type_extensions` (seeded by
+  zone, coverage and age band), and `price`, `processed_on`, `delivered_on` and `extends_license_id`
+  on `licenses` (the existing ones are marked processed and delivered)

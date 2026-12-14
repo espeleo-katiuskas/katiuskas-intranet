@@ -90,6 +90,23 @@ const texts = {
     'La transacción no tiene ningún apunte en una cuenta que admita licencias.',
   invalid_position: 'El cargo no es válido.',
   invalid_license_type: 'El tipo de licencia no es válido.',
+  license_in_year:
+    'La persona ya tiene una licencia ese año: lo que se puede pedir es una ampliación de ella.',
+  invalid_extension: 'La licencia que se quiere ampliar tiene que ser de la misma persona y año.',
+  extended_not_processed: 'La licencia que se quiere ampliar todavía no está tramitada.',
+  already_extended: 'Esa licencia ya se ha ampliado.',
+  not_an_extension: 'Ese tipo de licencia no se puede pedir como ampliación del actual.',
+  price_not_allowed: 'Solo se puede poner precio a un tipo de licencia que tramita el club.',
+  no_price_for_year: 'El club no tiene fijado el precio de ese tipo de licencia para ese año.',
+  age_out_of_range: 'La edad de la persona ese año no está dentro del rango del tipo de licencia.',
+  invalid_age_range: 'La edad mínima no puede ser negativa ni mayor que la máxima.',
+  extension_not_dearer:
+    'Una licencia a la que se puede ampliar tiene que costar más que aquella de la que viene.',
+  self_extension: 'Un tipo de licencia no puede ser ampliación de sí mismo.',
+  delivered_not_processed: 'Una licencia no se puede entregar antes de tramitarla.',
+  nothing_to_pay: 'Esta licencia no tiene precio: el club no la ha cobrado.',
+  license_has_extension: 'Esta licencia tiene una ampliación: bórrala antes.',
+  invalid_pending: 'El filtro de pendientes no es válido.',
   invalid_other_detail: 'Una licencia «Otra» necesita que digas cuál es, y las demás no.',
   not_active_member:
     'La persona tiene que haber sido socia en algún momento del año de la licencia.',

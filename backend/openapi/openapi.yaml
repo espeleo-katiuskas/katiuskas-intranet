@@ -1025,8 +1025,28 @@ paths:
         license (see POST /transactions), and that transaction must also
         have an entry on an account marked allows_licenses (see PUT
         /accounts/{id}); leave it out for a license the club didn't
-        collect (someone federated elsewhere). It's never changed
-        afterward (PUT has no transaction_id of its own).
+        collect (someone federated elsewhere). Afterwards it is changed
+        only through PUT/DELETE /licenses/{id}/payment (PUT /licenses/{id}
+        has no transaction_id of its own).
+
+
+        A person has one license per year of those the club processes
+        (types with can_process): a second one has to be an extension
+        ("ampliación") of the first, with extends_license_id naming it. The
+        license extended must be one of those, of the same person and year,
+        already processed and not extended yet, and the new type must be one
+        that can extend its type (LicenseType.extendable_from). Licenses of
+        any other type are not limited: there may be any number in a year,
+        and none is an extension.
+        For a type the club processes (can_process) the license starts as
+        a request: price is the type's price for year (an extension costs
+        the difference with the price, that year, of the type it extends,
+        unless the request sets price), and it is neither processed nor delivered
+        until PUT /licenses/{id}/progress says so (processed_on and
+        delivered_on may also be given here for one already done). For
+        any other type nothing is owed (price is null and may not be
+        sent) and the license is recorded as processed and delivered on
+        issued_date.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: login, in: path, required: true, schema: { type: string } }
@@ -1043,6 +1063,10 @@ paths:
                 issued_date: { type: string, format: date }
                 year: { type: integer, description: The calendar year this license covers. }
                 transaction_id: { type: integer, description: The transaction that recorded the payment for this license. Optional — omit it for a license not paid through the club. }
+                extends_license_id: { type: integer, nullable: true, description: The license of the same person and year this one extends. }
+                price: { type: number, nullable: true, description: Overrides the price worked out from the catalog. Only for a type the club processes. }
+                processed_on: { type: string, format: date, nullable: true }
+                delivered_on: { type: string, format: date, nullable: true }
       responses:
         "201":
           description: License created
@@ -1056,15 +1080,26 @@ paths:
             YYYY-MM-DD), invalid_license_type (unknown license_type_id),
             invalid_other_detail (other_detail missing for "Otra", or
             given for a type that isn't "Otra"), or unknown_transaction
-            (transaction_id doesn't name an existing transaction).
+            (transaction_id doesn't name an existing transaction),
+            invalid_extension (extends_license_id is not a license of this
+            person and year), invalid_price, price_not_allowed (a price for a
+            type the club does not process) or invalid_date (processed_on
+            or delivered_on).
         "403": { description: Only admin can assign a license. }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: >
             not_active_member (this person was never a socio during the
-            license's year) or transaction_not_for_licenses (none
+            license's year), transaction_not_for_licenses (none
             of the transaction's entries is on an account marked
-            allows_licenses).
+            allows_licenses), license_in_year (the person already has one
+            of the club's that year: request an extension), extended_not_processed,
+            already_extended, not_an_extension (the type cannot extend the
+            type of that license), delivered_not_processed,
+            no_price_for_year (the club processes the type but has set no
+            price for that year) or age_out_of_range (the person's age in
+            year, the year minus the year of birth, is outside the ages of
+            the type).
 
   /licenses/{id}:
     put:
@@ -1118,6 +1153,107 @@ paths:
         "204": { description: Deleted }
         "403": { description: Only admin can remove a license. }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "license_has_extension (another license extends it; delete that one first)." }
+
+  /licenses:
+    get:
+      summary: List the licenses of everybody
+      description: >
+        Admin or board. The licenses of all people, with user_login, newest
+        year first and by name, to work through what is left to pay, process
+        and deliver. year narrows to one year; pending=payment keeps those
+        with a price not paid yet, processing those not processed and
+        delivery those processed and not delivered.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: year, in: query, required: false, schema: { type: integer } }
+        - { name: pending, in: query, required: false, schema: { type: string, enum: [payment, processing, delivery] } }
+      responses:
+        "200":
+          description: The licenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/License" }
+        "400": { description: "invalid_year or invalid_pending." }
+        "403": { description: Only admin and board. }
+
+  /licenses/{id}/progress:
+    put:
+      summary: Record when a license was processed and delivered
+      description: >
+        Admin-only. Replaces both dates; null means not yet, so clearing one
+        is sending null. A license is not delivered before it is processed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                processed_on: { type: string, format: date, nullable: true }
+                delivered_on: { type: string, format: date, nullable: true }
+      responses:
+        "200":
+          description: The license
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+        "400": { description: "invalid_id, invalid_body or invalid_date." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: delivered_not_processed. }
+
+  /licenses/{id}/payment:
+    put:
+      summary: Record the payment of a license
+      description: >
+        Admin-only. transaction_id names the transaction that paid it, which
+        needs an entry on an account marked allows_licenses. A license with
+        no price (the club did not collect it) has nothing to pay.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaction_id]
+              properties:
+                transaction_id: { type: integer }
+      responses:
+        "200":
+          description: The license
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+        "400": { description: "invalid_id, invalid_body, missing_fields or unknown_transaction." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "nothing_to_pay or transaction_not_for_licenses." }
+    delete:
+      summary: Take back the payment of a license
+      description: >
+        Admin-only. The license is left unpaid; the transaction stays in the
+        accounting, and can now be deleted if no other license or due
+        depends on it.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The license
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /license-types:
     get:
@@ -1137,6 +1273,90 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/LicenseType" }
+
+  /license-types/{id}:
+    put:
+      summary: Set what the club does with a license type
+      description: >
+        Admin-only. Replaces whether the club can process the type
+        (can_process), the ages it is for (min_age and max_age, null = no
+        limit on that side; measured as the year of the license minus the
+        year of birth) and the types that can be extended into it
+        (extendable_from: send the full list, an empty one clears it; a type
+        cannot extend itself, and one extended into has to cost more than
+        the one it comes from in every year both have a price). Prices are
+        set apart, by year: PUT /license-types/{id}/prices/{year}.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                can_process: { type: boolean }
+                min_age: { type: integer, nullable: true }
+                max_age: { type: integer, nullable: true }
+                extendable_from: { type: array, items: { type: integer } }
+      responses:
+        "200":
+          description: The type
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseType" }
+        "400": { description: "invalid_id, invalid_body, invalid_age_range, self_extension or invalid_license_type (an unknown type in extendable_from)." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "extension_not_dearer." }
+
+  /license-types/{id}/prices/{year}:
+    put:
+      summary: Set what the club charges for a license type in a year
+      description: >
+        Admin-only. The price is per calendar year (the year the license
+        covers). A type that can be extended into another has to stay
+        cheaper than it.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: year, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [price]
+              properties:
+                price: { type: number }
+      responses:
+        "200":
+          description: The type
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseType" }
+        "400": { description: "invalid_id, invalid_year, invalid_body or invalid_price." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "extension_not_dearer." }
+    delete:
+      summary: Remove the price of a license type for a year
+      description: Admin-only. With no price the club cannot take requests of that type for that year.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: year, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The type
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseType" }
+        "400": { description: "invalid_id or invalid_year." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /memberships:
     get:
@@ -6325,6 +6545,26 @@ components:
           description: >
             True only for the catalog's "Otra" escape hatch — assigning
             a license with this type requires other_detail.
+        can_process:
+          type: boolean
+          description: Whether the club can process ("tramitar") licenses of this type.
+        min_age: { type: integer, nullable: true, description: "Youngest age the type is for: the year of the license minus the year of birth. Null = no limit." }
+        max_age: { type: integer, nullable: true, description: Oldest age the type is for. Null = no limit. }
+        prices:
+          type: array
+          description: What the club charges, one entry for each year that has a price, by year.
+          items:
+            type: object
+            properties:
+              year: { type: integer }
+              price: { type: number }
+        extendable_from:
+          type: array
+          items: { type: integer }
+          description: >
+            Ids of the types whose license can be extended ("ampliación")
+            into this one: a smaller zone (A < B < B1) or coverage
+            (BASICA < PLUS) of the same age band.
 
     License:
       type: object
@@ -6356,8 +6596,16 @@ components:
           description: Computed as December 31 of year — never set directly.
         transaction_id:
           type: integer
-          description: The transaction that recorded the payment for this license. Absent for a license not paid through the club. Never changed after creation.
+          description: The transaction that paid for this license. Absent while unpaid and for a license not paid through the club. Set and taken back by PUT/DELETE /licenses/{id}/payment.
         created_at: { type: string, format: date-time }
+        price:
+          type: number
+          nullable: true
+          description: What the club charges for it, frozen when it was entered from the price of its type for its year. Null for a license the club did not collect.
+        paid: { type: boolean, description: Has a transaction_id. }
+        processed_on: { type: string, format: date, nullable: true, description: When it was processed ("tramitada"); null if not yet. }
+        delivered_on: { type: string, format: date, nullable: true, description: When it reached the person; null if not yet. }
+        extends_license_id: { type: integer, nullable: true, description: The license of the same person and year this one extends. }
 
     BoardPosition:
       type: string

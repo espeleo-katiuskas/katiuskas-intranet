@@ -191,11 +191,21 @@ directory trees share them by hard link, so a rewrite in place would corrupt bot
 
 **Licenses, dues, leaves.** A license's type comes from the `license_types` catalog; `year` is the
 year it covers, valid to 31 December (never stored); it may be assigned to anyone who was a socio at
-some point of that year; an optional `transaction_id` must point at a transaction with an entry on
-an `allows_licenses` account. A due is one row per `(user, year)`, always tied to its transaction
-(`allows_dues` account), deleted with it; the first due of a person with no membership also opens
-the membership. A temporary leave hangs off the person and must fall inside one of their membership
-periods (checked in Go). Periods never overlap (an `EXCLUDE` constraint).
+some point of that year; an optional `transaction_id` (the payment, set and taken back by
+`/licenses/{id}/payment`) must point at a transaction with an entry on an `allows_licenses` account.
+A license is also *processed* and *delivered* (dates, `/licenses/{id}/progress`) and only a
+processed one makes somebody federated. A type has `can_process`: one the club processes starts as a
+request with the price of the type for that year (`license_type_prices`, one per calendar year; an
+extension costs the difference of the two prices of its year, so the type extended into is always
+dearer), frozen, any other is recorded as done with none; a type may limit the age (year of the
+license minus year of birth: adult 18+, Infantil 0–13, Juvenil 14–17). A person has one license per
+year of those the club processes (`can_process`; any number of the others); another is an
+*extension* of it (`extends_license_id`), allowed only along `license_type_extensions` (larger zone
+A < B < B1, larger coverage BASICA < PLUS, same age band). A due is one row per `(user, year)`,
+always tied to its transaction (`allows_dues` account), deleted with it; the first due of a person
+with no membership also opens the membership. A temporary leave hangs off the person and must fall
+inside one of their membership periods (checked in Go). Periods never overlap (an `EXCLUDE`
+constraint).
 
 **Distributions** (the club hands things out; `draft → open → closed → done`, deliverable in any
 state but `draft`). Units are rows per person (or per person and article with a `quantity`); `price`

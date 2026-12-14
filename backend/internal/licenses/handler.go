@@ -59,6 +59,302 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/licenses/{id}", h.authenticator.Protect(h.update, "admin"))
 	mux.Handle("DELETE /api/v1/licenses/{id}", h.authenticator.Protect(h.delete, "admin"))
 	mux.Handle("GET /api/v1/license-types", h.authenticator.Protect(h.listTypes, "admin"))
+	mux.Handle("PUT /api/v1/license-types/{id}", h.authenticator.Protect(h.updateType, "admin"))
+	mux.Handle("PUT /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.setPrice, "admin"))
+	mux.Handle("DELETE /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.deletePrice, "admin"))
+	mux.Handle("GET /api/v1/licenses", h.authenticator.Protect(h.list, "admin", "board"))
+	mux.Handle("PUT /api/v1/licenses/{id}/progress", h.authenticator.Protect(h.setProgress, "admin"))
+	mux.Handle("PUT /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.setPayment, "admin"))
+	mux.Handle("DELETE /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.clearPayment, "admin"))
+}
+
+// writeRuleError answers the errors of the rules about extensions, prices,
+// progress and payment, shared by several routes; it reports whether err was
+// one of them.
+func writeRuleError(w http.ResponseWriter, err error) bool {
+	status, code := 0, ""
+	switch {
+	case errors.Is(err, ErrLicenseInYear):
+		status, code = http.StatusConflict, "license_in_year"
+	case errors.Is(err, ErrInvalidExtension):
+		status, code = http.StatusBadRequest, "invalid_extension"
+	case errors.Is(err, ErrExtendedNotProcessed):
+		status, code = http.StatusConflict, "extended_not_processed"
+	case errors.Is(err, ErrNotAnExtension):
+		status, code = http.StatusConflict, "not_an_extension"
+	case errors.Is(err, ErrAlreadyExtended):
+		status, code = http.StatusConflict, "already_extended"
+	case errors.Is(err, ErrPriceNotAllowed):
+		status, code = http.StatusBadRequest, "price_not_allowed"
+	case errors.Is(err, ErrInvalidPrice):
+		status, code = http.StatusBadRequest, "invalid_price"
+	case errors.Is(err, ErrNoPriceForYear):
+		status, code = http.StatusConflict, "no_price_for_year"
+	case errors.Is(err, ErrAgeOutOfRange):
+		status, code = http.StatusConflict, "age_out_of_range"
+	case errors.Is(err, ErrInvalidAgeRange):
+		status, code = http.StatusBadRequest, "invalid_age_range"
+	case errors.Is(err, ErrExtensionNotDearer):
+		status, code = http.StatusConflict, "extension_not_dearer"
+	case errors.Is(err, ErrSelfExtension):
+		status, code = http.StatusBadRequest, "self_extension"
+	case errors.Is(err, ErrDeliveredNotProcessed):
+		status, code = http.StatusConflict, "delivered_not_processed"
+	case errors.Is(err, ErrNothingToPay):
+		status, code = http.StatusConflict, "nothing_to_pay"
+	case errors.Is(err, ErrHasExtension):
+		status, code = http.StatusConflict, "license_has_extension"
+	case errors.Is(err, ErrUnknownTransaction):
+		status, code = http.StatusBadRequest, "unknown_transaction"
+	case errors.Is(err, ErrTransactionNotForLicenses):
+		status, code = http.StatusConflict, "transaction_not_for_licenses"
+	default:
+		return false
+	}
+	httpapi.WriteError(w, status, code, err.Error())
+	return true
+}
+
+// parseOptionalDate reads a YYYY-MM-DD string that may be null or empty.
+func parseOptionalDate(s *string) (*time.Time, error) {
+	if s == nil || *s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse("2006-01-02", *s)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func fmtOptionalDate(t *time.Time) string {
+	if t == nil {
+		return "—"
+	}
+	return t.Format("2006-01-02")
+}
+
+func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_id", "id must be numeric")
+		return
+	}
+	var body struct {
+		CanProcess     bool    `json:"can_process"`
+		MinAge         *int    `json:"min_age"`
+		MaxAge         *int    `json:"max_age"`
+		ExtendableFrom []int64 `json:"extendable_from"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	before, beforeErr := h.service.GetType(r.Context(), id)
+	lt, err := h.service.UpdateType(r.Context(), id, UpdateTypeInput{
+		CanProcess: body.CanProcess, MinAge: body.MinAge, MaxAge: body.MaxAge, ExtendableFrom: body.ExtendableFrom,
+	})
+	if errors.Is(err, ErrTypeNotFound) {
+		if beforeErr != nil {
+			httpapi.WriteError(w, http.StatusNotFound, "not_found", "license type not found")
+		} else {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_license_type", "extendable_from names a type that does not exist")
+		}
+		return
+	}
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not update license type")
+		return
+	}
+	if beforeErr == nil {
+		if diff := httpapi.DiffFields(before, lt, "CanProcess", "MinAge", "MaxAge", "ExtendableFrom"); len(diff) > 0 {
+			httpapi.NotifyAsync(h.notifier, fmt.Sprintf("✏️ %s ha editado el tipo de licencia «%s»:\n%s",
+				h.actorLogin(r.Context()), lt.Name, strings.Join(diff, "\n")))
+		}
+	}
+	httpapi.WriteJSON(w, http.StatusOK, lt)
+}
+
+func (h *Handler) setPrice(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Price *float64 `json:"price"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Price == nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "a body with a price is required")
+		return
+	}
+	h.savePrice(w, r, body.Price)
+}
+
+func (h *Handler) deletePrice(w http.ResponseWriter, r *http.Request) {
+	h.savePrice(w, r, nil)
+}
+
+func (h *Handler) savePrice(w http.ResponseWriter, r *http.Request, price *float64) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_id", "id must be numeric")
+		return
+	}
+	year, err := strconv.Atoi(r.PathValue("year"))
+	if err != nil || year < 1900 || year > 2200 {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_year", "year must be between 1900 and 2200")
+		return
+	}
+	lt, err := h.service.SetPrice(r.Context(), id, year, price)
+	if errors.Is(err, ErrTypeNotFound) {
+		httpapi.WriteError(w, http.StatusNotFound, "not_found", "license type not found")
+		return
+	}
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not set the price")
+		return
+	}
+	text := "ha quitado el precio"
+	if price != nil {
+		text = fmt.Sprintf("ha puesto el precio en %.2f €", *price)
+	}
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("💶 %s %s de la licencia «%s» para %d.", h.actorLogin(r.Context()), text, lt.Name, year))
+	httpapi.WriteJSON(w, http.StatusOK, lt)
+}
+
+// list is the club's view of every license, for the people who handle them
+// (admin writes, board reads): ?year= and ?pending=payment|processing|delivery.
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	var f Filter
+	if v := r.URL.Query().Get("year"); v != "" {
+		year, err := strconv.Atoi(v)
+		if err != nil {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_year", "year must be numeric")
+			return
+		}
+		f.Year = year
+	}
+	switch p := r.URL.Query().Get("pending"); p {
+	case "", "payment", "processing", "delivery":
+		f.Pending = p
+	default:
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_pending", "pending must be payment, processing or delivery")
+		return
+	}
+	list, err := h.service.List(r.Context(), f)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list licenses")
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, list)
+}
+
+// licenseAndOwner reads the license of the {id} segment and its owner's login
+// for the routes that change one, answering the error itself when it can't.
+func (h *Handler) licenseAndOwner(w http.ResponseWriter, r *http.Request) (License, string, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_id", "id must be numeric")
+		return License{}, "", false
+	}
+	l, err := h.service.Get(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		httpapi.WriteError(w, http.StatusNotFound, "not_found", "license not found")
+		return License{}, "", false
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not read license")
+		return License{}, "", false
+	}
+	login, err := h.users.LoginForUserID(r.Context(), l.UserID)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not resolve license owner")
+		return License{}, "", false
+	}
+	return l, login, true
+}
+
+func (h *Handler) setProgress(w http.ResponseWriter, r *http.Request) {
+	before, login, ok := h.licenseAndOwner(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ProcessedOn *string `json:"processed_on"`
+		DeliveredOn *string `json:"delivered_on"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	processedOn, err1 := parseOptionalDate(body.ProcessedOn)
+	deliveredOn, err2 := parseOptionalDate(body.DeliveredOn)
+	if err1 != nil || err2 != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "processed_on and delivered_on must be YYYY-MM-DD or null")
+		return
+	}
+	l, err := h.service.SetProgress(r.Context(), before.ID, processedOn, deliveredOn)
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not update license")
+		return
+	}
+	l.UserLogin = login
+	if diff := httpapi.DiffFields(before, l, "ProcessedOn", "DeliveredOn"); len(diff) > 0 {
+		httpapi.NotifyAsync(h.notifier, fmt.Sprintf("📮 %s ha cambiado el estado de la licencia «%s» de %s (tramitada: %s, entregada: %s).",
+			h.actorLogin(r.Context()), l.Type, login, fmtOptionalDate(l.ProcessedOn), fmtOptionalDate(l.DeliveredOn)))
+	}
+	httpapi.WriteJSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) setPayment(w http.ResponseWriter, r *http.Request) {
+	before, login, ok := h.licenseAndOwner(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		TransactionID *int64 `json:"transaction_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	if body.TransactionID == nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "transaction_id is required")
+		return
+	}
+	h.savePayment(w, r, before, login, body.TransactionID)
+}
+
+func (h *Handler) clearPayment(w http.ResponseWriter, r *http.Request) {
+	before, login, ok := h.licenseAndOwner(w, r)
+	if !ok {
+		return
+	}
+	h.savePayment(w, r, before, login, nil)
+}
+
+func (h *Handler) savePayment(w http.ResponseWriter, r *http.Request, before License, login string, transactionID *int64) {
+	l, err := h.service.SetPayment(r.Context(), before.ID, transactionID)
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not update license")
+		return
+	}
+	l.UserLogin = login
+	what := "ha anotado el pago"
+	if transactionID == nil {
+		what = "ha quitado el pago"
+	}
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("💶 %s %s de la licencia «%s» de %s.",
+		h.actorLogin(r.Context()), what, l.Type, login))
+	httpapi.WriteJSON(w, http.StatusOK, l)
 }
 
 // resolveUserLogin looks up the numeric id behind a {login} path
@@ -114,11 +410,15 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		LicenseTypeID int64   `json:"license_type_id"`
-		OtherDetail   *string `json:"other_detail"`
-		IssuedDate    string  `json:"issued_date"`
-		Year          int     `json:"year"`
-		TransactionID *int64  `json:"transaction_id"`
+		LicenseTypeID int64    `json:"license_type_id"`
+		OtherDetail   *string  `json:"other_detail"`
+		IssuedDate    string   `json:"issued_date"`
+		Year          int      `json:"year"`
+		TransactionID *int64   `json:"transaction_id"`
+		ExtendsID     *int64   `json:"extends_license_id"`
+		Price         *float64 `json:"price"`
+		ProcessedOn   *string  `json:"processed_on"`
+		DeliveredOn   *string  `json:"delivered_on"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
@@ -134,10 +434,21 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	processedOn, err1 := parseOptionalDate(body.ProcessedOn)
+	deliveredOn, err2 := parseOptionalDate(body.DeliveredOn)
+	if err1 != nil || err2 != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "processed_on and delivered_on must be YYYY-MM-DD")
+		return
+	}
+
 	l, err := h.service.Create(r.Context(), CreateInput{
 		UserID: userID, LicenseTypeID: body.LicenseTypeID, OtherDetail: body.OtherDetail,
 		IssuedDate: issuedDate, Year: body.Year, TransactionID: body.TransactionID,
+		ExtendsLicenseID: body.ExtendsID, Price: body.Price, ProcessedOn: processedOn, DeliveredOn: deliveredOn,
 	})
+	if writeRuleError(w, err) {
+		return
+	}
 	if errors.Is(err, ErrNotActiveMember) {
 		httpapi.WriteError(w, http.StatusConflict, "not_active_member", err.Error())
 		return
@@ -257,6 +568,9 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	target, targetErr := h.service.Get(r.Context(), id)
 
 	err = h.service.Delete(r.Context(), id)
+	if writeRuleError(w, err) {
+		return
+	}
 	if errors.Is(err, ErrNotFound) {
 		httpapi.WriteError(w, http.StatusNotFound, "not_found", "license not found")
 		return

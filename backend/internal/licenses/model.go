@@ -22,10 +22,47 @@ import "time"
 // database rather than a Go enum, since the list of valid names changes
 // over time (a new zone, a new federation) without needing a code
 // deploy.
+//
+// CanProcess says whether the club itself can process ("tramitar") the
+// type. Its price is set for each calendar year (Prices), the one of the
+// year the license covers. MinAge and MaxAge, when set, bound the age the
+// person reaches in that year (the year minus the year of birth).
+// ExtendableFrom lists the types whose license can be extended
+// ("ampliación") into this one.
 type LicenseType struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name"`
-	IsOther bool   `json:"is_other"`
+	ID             int64       `json:"id"`
+	Name           string      `json:"name"`
+	IsOther        bool        `json:"is_other"`
+	CanProcess     bool        `json:"can_process"`
+	MinAge         *int        `json:"min_age"`
+	MaxAge         *int        `json:"max_age"`
+	Prices         []TypePrice `json:"prices"`
+	ExtendableFrom []int64     `json:"extendable_from"`
+}
+
+// TypePrice is what the club charges for a type in one year.
+type TypePrice struct {
+	Year  int     `json:"year"`
+	Price float64 `json:"price"`
+}
+
+// PriceFor returns the price of the type for the year, if it has one.
+func (t LicenseType) PriceFor(year int) (float64, bool) {
+	for _, p := range t.Prices {
+		if p.Year == year {
+			return p.Price, true
+		}
+	}
+	return 0, false
+}
+
+// UpdateTypeInput replaces what the club decides about a catalog type
+// apart from its prices: whether it can process it, the ages it is for
+// and which types can be extended into it.
+type UpdateTypeInput struct {
+	CanProcess     bool
+	MinAge, MaxAge *int
+	ExtendableFrom []int64
 }
 
 type License struct {
@@ -58,6 +95,20 @@ type License struct {
 	// UpdateInput's own doc comment.
 	TransactionID *int64    `json:"transaction_id,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Price is what the club charges for it, frozen when the license is
+	// entered from the type's price for its year; nil for one the club did
+	// not collect (nothing owed).
+	Price *float64 `json:"price"`
+	// Paid is having a TransactionID, as for a distribution's payment.
+	Paid bool `json:"paid"`
+	// ProcessedOn is when the license was issued, DeliveredOn when it
+	// reached the person; nil while it has not happened. A license is
+	// never delivered without being processed.
+	ProcessedOn *time.Time `json:"processed_on"`
+	DeliveredOn *time.Time `json:"delivered_on"`
+	// ExtendsLicenseID is the license of the same person and year that
+	// this one extends ("ampliación"); nil for a new license.
+	ExtendsLicenseID *int64 `json:"extends_license_id"`
 }
 
 type CreateInput struct {
@@ -70,6 +121,26 @@ type CreateInput struct {
 	Year        int
 	// TransactionID is optional: see License.TransactionID.
 	TransactionID *int64
+	// ExtendsLicenseID makes it an extension of that license; see
+	// Service.Create for the rules.
+	ExtendsLicenseID *int64
+	// Price overrides the price the service works out (an extension
+	// costs the difference between the two types' prices of the year by
+	// default). Only for
+	// a type the club processes.
+	Price *float64
+	// ProcessedOn and DeliveredOn record a license that is already
+	// processed or delivered when it is entered.
+	ProcessedOn *time.Time
+	DeliveredOn *time.Time
+}
+
+// Filter narrows List. Year 0 means every year. Pending is "", "payment",
+// "processing" or "delivery": the licenses that still need that step
+// (a license with nothing to pay is never pending payment).
+type Filter struct {
+	Year    int
+	Pending string
 }
 
 // UpdateInput corrects a license: every field is always sent together

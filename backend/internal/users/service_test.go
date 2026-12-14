@@ -550,8 +550,8 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 		current := person("current")
 		exec(`INSERT INTO memberships (user_id, start_date) VALUES ($1, $2)`, current, day(-900))
 		exec(`INSERT INTO membership_leaves (user_id, start_date, end_date) VALUES ($1, $2, $3)`, current, day(-5), day(5))
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year) VALUES ($1, $2, $3, $4)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-100), year)
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year) VALUES ($1, $2, $3, $4)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-10), year) // newest wins
+		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-100), year)
+		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-10), year) // newest wins
 		txn := testutil.InsertTransaction(t, tx)
 		exec(`INSERT INTO membership_dues (user_id, year, transaction_id) VALUES ($1, $2, $3), ($1, $4, $3)`, current, year, txn, year-1)
 
@@ -561,7 +561,7 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 
 		former := person("former")
 		exec(`INSERT INTO memberships (user_id, start_date, end_date) VALUES ($1, $2, $3)`, former, day(-900), day(-30))
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year) VALUES ($1, $2, $3, $4)`, former, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-400), year-1) // not this year's
+		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, former, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-400), year-1) // not this year's
 
 		board := person("board")
 		exec(`INSERT INTO board_members (user_id, position, start_date) VALUES ($1, 'secretary', $2)`, board, day(-60))

@@ -308,11 +308,19 @@ Directiva).
   - returns: 200 `[License]`
 - **POST** `/users/{login}/licenses` — *Admin*. Assigns a license. Only to someone who was a member
   at some point of its year.
-  - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`, `transaction_id`
+  A person has one license per year of those the club processes (`can_process`); another one has to
+  be an extension of it. The others are not limited. For a type the club processes the license is a
+  request (price of the type for its year, not processed or delivered); for any other it is recorded
+  as done and with no price. The type may limit the age (the year of the license minus the year of
+  birth). See "Licenses" in `architecture.md`.
+  - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`, `transaction_id`,
+    `extends_license_id`, `price`, `processed_on`, `delivered_on`
   - returns: 201 `License`
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `invalid_license_type`,
-    `invalid_other_detail`, `unknown_transaction`; 409 `not_active_member`,
-    `transaction_not_for_licenses`
+    `invalid_other_detail`, `unknown_transaction`, `invalid_extension`, `invalid_price`,
+    `price_not_allowed`; 409 `not_active_member`, `transaction_not_for_licenses`,
+    `license_in_year`, `extended_not_processed`, `already_extended`, `not_an_extension`,
+    `delivered_not_processed`, `no_price_for_year`, `age_out_of_range`
 - **PUT** `/licenses/{id}` — *Admin*. Corrects a license.
   - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`
   - returns: 200 `License`
@@ -320,8 +328,43 @@ Directiva).
     `invalid_license_type`, `invalid_other_detail`
 - **DELETE** `/licenses/{id}` — *Admin*. Deletes a license.
   - returns: 204
+  - errors: 409 `license_has_extension`
+- **GET** `/licenses` — *Admin or board*. The licenses of everybody, newest year first and by
+  name. `?year=` narrows to one year; `?pending=payment|processing|delivery` keeps what still
+  needs that step.
+  - returns: 200 `[License]`
+  - errors: 400 `invalid_year`, `invalid_pending`
+- **PUT** `/licenses/{id}/progress` — *Admin*. Records when it was processed and delivered
+  (null = not yet; both are replaced).
+  - body: `processed_on`, `delivered_on`
+  - returns: 200 `License`
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_date`; 404 `not_found`;
+    409 `delivered_not_processed`
+- **PUT** `/licenses/{id}/payment` — *Admin*. Records the transaction that paid it (it needs an
+  entry on an `allows_licenses` account).
+  - body: `transaction_id*`
+  - returns: 200 `License`
+  - errors: 400 `invalid_id`, `invalid_body`, `missing_fields`, `unknown_transaction`;
+    404 `not_found`; 409 `nothing_to_pay`, `transaction_not_for_licenses`
+- **DELETE** `/licenses/{id}/payment` — *Admin*. Takes the payment back; the transaction stays.
+  - returns: 200 `License`
 - **GET** `/license-types` — *Admin*. Catalog of license types.
   - returns: 200 `[LicenseType]`
+- **PUT** `/license-types/{id}` — *Admin*. Whether the club can process the type, the ages it is
+  for and the types that can be extended into it (`extendable_from` is replaced as a whole; one
+  extended into must cost more than its origin in every year both have a price).
+  - body: `can_process`, `min_age`, `max_age`, `extendable_from`
+  - returns: 200 `LicenseType`
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_age_range`, `self_extension`,
+    `invalid_license_type`; 404 `not_found`; 409 `extension_not_dearer`
+- **PUT** `/license-types/{id}/prices/{year}` — *Admin*. What the club charges for the type in a
+  calendar year.
+  - body: `price*`
+  - returns: 200 `LicenseType`
+  - errors: 400 `invalid_id`, `invalid_year`, `invalid_body`, `invalid_price`; 404 `not_found`;
+    409 `extension_not_dearer`
+- **DELETE** `/license-types/{id}/prices/{year}` — *Admin*. Removes that price.
+  - returns: 200 `LicenseType`
 - **GET** `/users/{login}/leaves` — *The person themselves, admin or board*. Temporary leaves of a
   person.
   - returns: 200 `[Leave]`
@@ -1683,6 +1726,11 @@ Nested fields:
 | `id` | integer |
 | `name` | text |
 | `is_other` | boolean |
+| `can_process` | boolean |
+| `min_age` | integer |
+| `max_age` | integer |
+| `prices` | `[{year, price}]` |
+| `extendable_from` | `[integer]` |
 
 ### `License`
 
@@ -1698,6 +1746,11 @@ Nested fields:
 | `valid_until` | date |
 | `transaction_id` | integer |
 | `created_at` | datetime |
+| `price` | number |
+| `paid` | boolean |
+| `processed_on` | date |
+| `delivered_on` | date |
+| `extends_license_id` | integer |
 
 ### `BoardMember`
 
