@@ -2764,11 +2764,11 @@ it — see [Accounting](backend-internals.md#accounting)).
   /licenses?year=`.
 - "Mostrar" filters the rows: todos, socios sin pagar la cuota, con la cuota pagada y sin licencia
   (nobody who has any license of the year, with a price or not), con la licencia pagada y sin
-  tramitar, and con la licencia tramitada y sin entregar; the last two keep only licenses that
-  have a price, so an old one that is paid and has none does not show. "Socios sin pagar la
-  cuota" does not include those whose due costs 0 €. The line above the table counts the people of
-  the year, whatever the filter. (`GET /licenses` also takes `pending`, which
-  this page does not use any more.)
+  tramitar (only licenses that have a price), and con la licencia tramitada y sin entregar (only
+  those of a type the club processes, which are the ones that are delivered: the others have a
+  single date and an "Entregada" of "—"). "Socios sin pagar la cuota" does not include those whose
+  due costs 0 €. The line above the table counts the people of the year, whatever the filter. (`GET
+  /licenses` also takes `pending`, which this page does not use any more.)
 - For an admin everything is done from the row (board only reads). The row of each person has first
   the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
   of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of
@@ -2814,7 +2814,9 @@ it — see [Accounting](backend-internals.md#accounting)).
 - `openLicenseProgressDialog(license, { who, onSaved })` asks for the date it was processed and the
   date it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not yet"). Each date has
   a "Quitar" button that empties it, and emptying the processed one empties the delivered one too
-  (a license is never delivered without being processed).
+  (a license is never delivered without being processed). For a license of a type the club does
+  not process (`club_processed` false) it has only the first date, with a line that says so: it is
+  only obtained, never delivered.
 - `openLicensePaymentDialog(license, …)` records the payment in the accounting, as the payment of
   a distribution is: it asks for the asset account the money went into (the last one used is
   remembered) and the day, and for the income account only when several accept licenses
@@ -2848,8 +2850,8 @@ it — see [Accounting](backend-internals.md#accounting)).
   `payment-accounts.js`), and its button says "Pagar y guardar"; if the person has a processed
   license of the club that year that the chosen type can extend, "Ampliación de" offers it, and the
   price shown is the difference. For any other type it says that it is recorded as done, with no
-  price. The API's refusals (a second license that year, an age out of the range, no price for the
-  year, no annual due…) show with their own text in `error-texts.js`.
+  price and no delivery. The API's refusals (a second license that year, an age out of the range, no
+  price for the year, no annual due…) show with their own text in `error-texts.js`.
 - In the "Historial como socio" a license says its state after its type, and has Tramitación and
   Pago (only if it has a price) besides Editar and Borrar. `/perfil` shows the same state, with no
   buttons.

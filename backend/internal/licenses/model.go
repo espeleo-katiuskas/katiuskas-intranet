@@ -103,6 +103,10 @@ type License struct {
 	Paid bool `json:"paid"`
 	// PaidOn is the date of the transaction that paid it; nil while unpaid.
 	PaidOn *time.Time `json:"paid_on"`
+	// ClubProcessed says whether the club processes this license's type (it has a price in some
+	// year). Only those are paid and delivered: any other has a single date, ProcessedOn, the day
+	// it was obtained, and DeliveredOn stays nil.
+	ClubProcessed bool `json:"club_processed"`
 	// ProcessedOn is when the license was issued, DeliveredOn when it
 	// reached the person; nil while it has not happened. A license is
 	// never delivered without being processed.

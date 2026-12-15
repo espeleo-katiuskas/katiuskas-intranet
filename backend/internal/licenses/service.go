@@ -61,6 +61,9 @@ var (
 	// with neither its payment nor the transaction that paid it: the club only takes licenses it
 	// has been paid for.
 	ErrPaymentRequired = errors.New("a license the club processes is entered with its payment: account_id or transaction_id")
+	// ErrNotDeliverable means a delivery was recorded for a license of a type the club does not
+	// process: it is only obtained, with a single date.
+	ErrNotDeliverable = errors.New("a license of a type the club does not process has no delivery")
 	// ErrNotPaid means processing was recorded for a license with a price that is not paid.
 	ErrNotPaid = errors.New("a license cannot be processed before it is paid")
 	// ErrSelfExtension means a type was made an extension of itself.
@@ -147,8 +150,8 @@ func normalizeOtherDetail(licenseType LicenseType, otherDetail *string) (*string
 // paid (SetProgress). A type with an age
 // range only takes a person whose age in the license's year, the year minus
 // the year of birth, falls in it. For any other type nothing is owed and
-// the license is recorded as already processed and delivered on its issued
-// date.
+// the license is recorded as already processed on its issued date, and it
+// has no delivery (ErrNotDeliverable): that one date is all it has.
 func (s *Service) Create(ctx context.Context, in CreateInput) (License, error) {
 	wasMember, err := s.memberships.WasMemberDuringYear(ctx, in.UserID, in.Year)
 	if err != nil {
@@ -305,9 +308,12 @@ func applyPriceAndProgress(in *CreateInput, licenseType LicenseType, baseTypePri
 		if in.Price != nil {
 			return ErrPriceNotAllowed
 		}
-		if in.ProcessedOn == nil && in.DeliveredOn == nil {
+		if in.DeliveredOn != nil {
+			return ErrNotDeliverable
+		}
+		if in.ProcessedOn == nil {
 			issued := in.IssuedDate
-			in.ProcessedOn, in.DeliveredOn = &issued, &issued
+			in.ProcessedOn = &issued
 		}
 	} else if in.Price == nil {
 		price, ok := licenseType.PriceFor(in.Year)
@@ -346,12 +352,15 @@ func (s *Service) SetProgress(ctx context.Context, id int64, processedOn, delive
 	if deliveredOn != nil && processedOn == nil {
 		return License{}, ErrDeliveredNotProcessed
 	}
-	if processedOn != nil {
+	if processedOn != nil || deliveredOn != nil {
 		l, err := s.repo.GetByID(ctx, id)
 		if err != nil {
 			return License{}, err
 		}
-		if l.Price != nil && *l.Price > 0 && !l.Paid {
+		if deliveredOn != nil && !l.ClubProcessed {
+			return License{}, ErrNotDeliverable
+		}
+		if processedOn != nil && l.Price != nil && *l.Price > 0 && !l.Paid {
 			return License{}, ErrNotPaid
 		}
 	}

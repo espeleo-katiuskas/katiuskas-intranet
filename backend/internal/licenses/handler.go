@@ -104,6 +104,8 @@ func writeRuleError(w http.ResponseWriter, err error) bool {
 		status, code = http.StatusConflict, "due_not_paid"
 	case errors.Is(err, ErrPaymentRequired):
 		status, code = http.StatusBadRequest, "payment_required"
+	case errors.Is(err, ErrNotDeliverable):
+		status, code = http.StatusConflict, "license_not_deliverable"
 	case errors.Is(err, ErrNotPaid):
 		status, code = http.StatusConflict, "license_not_paid"
 	case errors.Is(err, ErrAlreadyPaid):

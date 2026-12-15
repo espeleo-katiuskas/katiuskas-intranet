@@ -200,11 +200,12 @@ the API says `can_process`) is entered paid, with the price of the type for that
 of its year, so the type extended into is always dearer), frozen, and it is entered with its payment
 (a `transaction_id`, or an `account_id` that records it in the accounting in the same database
 transaction) and only for somebody who has the annual due of that year (`due_not_paid`); it is not
-processed before it is paid (`license_not_paid`). Any other is recorded as done with none; a type
-may limit the age (year of the license minus year of birth: adult 18+, Infantil 0–13, Juvenil
-14–17). A person has one license per year of those the club processes (`can_process`; any number of
-the others); another is an *extension* of it (`extends_license_id`), allowed only along
-`license_type_extensions` (larger zone A < B < B1, larger coverage BASICA < PLUS, same age band). A
+processed before it is paid (`license_not_paid`). Any other is recorded as processed on its date,
+with no price, payment or delivery (`club_processed` in the API); a type may limit the age (year of
+the license minus year of birth: adult 18+, Infantil 0–13, Juvenil 14–17). A person has one license
+per year of those the club processes (`can_process`; any number of the others); another is an
+*extension* of it (`extends_license_id`), allowed only along `license_type_extensions` (larger zone
+A < B < B1, larger coverage BASICA < PLUS, same age band). A
 due is one row per `(user, year)`, tied to its transaction (`allows_dues` account) and deleted with
 it, except one of an age band that costs 0 (`due_fees`), which has none; the first due of a person
 with no membership also opens the membership. A temporary leave hangs off the person and must fall

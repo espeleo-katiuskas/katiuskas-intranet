@@ -209,8 +209,21 @@ func TestALicenseTheClubDoesNotProcessIsRecordedAsDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Price != nil || l.ProcessedOn == nil || l.DeliveredOn == nil {
-		t.Errorf("expected no price and processed and delivered, got %+v", l)
+	if l.Price != nil || l.ProcessedOn == nil || l.DeliveredOn != nil || l.ClubProcessed {
+		t.Errorf("expected no price, processed (obtained) and not delivered, got %+v", l)
+	}
+	// It has no delivery, so none can be recorded for it, when entering it or later.
+	day := date("2026-03-01")
+	if _, err := m.svc.SetProgress(context.Background(), l.ID, &day, &day); !errors.Is(err, licenses.ErrNotDeliverable) {
+		t.Errorf("expected ErrNotDeliverable, got %v", err)
+	}
+	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{
+		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FERM (Murciana)"),
+		IssuedDate: date("2026-02-01"), Year: 2026, DeliveredOn: &day}); !errors.Is(err, licenses.ErrNotDeliverable) {
+		t.Errorf("expected ErrNotDeliverable when entering it, got %v", err)
+	}
+	if got, err := m.svc.SetProgress(context.Background(), l.ID, &day, nil); err != nil || got.ProcessedOn == nil || !got.ProcessedOn.Equal(day) {
+		t.Errorf("its one date can be corrected: %v, %+v", err, got)
 	}
 	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{
 		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FERM (Murciana)"),

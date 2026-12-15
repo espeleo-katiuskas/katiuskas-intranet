@@ -109,6 +109,7 @@ const texts = {
     'La persona no ha pagado la cuota de ese año: apunta antes su cuota para poder pagar una licencia del club.',
   payment_required:
     'Una licencia del club se guarda pagada: indica la cuenta en la que se ingresa.',
+  license_not_deliverable: 'El club no tramita este tipo de licencia: no tiene fecha de entrega.',
   license_not_paid: 'La licencia no se puede tramitar hasta que esté pagada.',
   no_license_account:
     'No hay ninguna cuenta de ingresos marcada para licencias (se marca al editar la cuenta, en Contabilidad).',

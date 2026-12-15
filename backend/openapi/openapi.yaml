@@ -1157,8 +1157,9 @@ paths:
         delivered until PUT /licenses/{id}/progress says so (processed_on
         and delivered_on may also be given here for one already done). For
         any other type nothing is owed (price is null and may not be
-        sent) and the license is recorded as processed and delivered on
-        issued_date.
+        sent) and the license is recorded as processed on issued_date: it
+        has a single date and no delivery (delivered_on may not be sent:
+        license_not_deliverable).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: login, in: path, required: true, schema: { type: string } }
@@ -1213,6 +1214,7 @@ paths:
             of the club's that year: request an extension), extended_not_processed,
             already_extended, not_an_extension (the type cannot extend the
             type of that license), delivered_not_processed,
+            license_not_deliverable,
             no_price_for_year (the club processes the type but has set no
             price for that year) or age_out_of_range (the person's age in
             year, the year minus the year of birth, is outside the ages of
@@ -1327,7 +1329,7 @@ paths:
         "400": { description: "invalid_id, invalid_body or invalid_date." }
         "403": { description: Only admin. }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: delivered_not_processed or license_not_paid. }
+        "409": { description: "delivered_not_processed, license_not_paid or license_not_deliverable (a delivery for a type the club does not process)." }
 
   /licenses/{id}/payment:
     put:
@@ -6792,8 +6794,9 @@ components:
           description: What the club charges for it, frozen when it was entered from the price of its type for its year. Null for a license the club did not collect.
         paid: { type: boolean, description: Has a transaction_id. }
         paid_on: { type: string, format: date-time, nullable: true, description: The date of the transaction that paid it; null while unpaid. }
-        processed_on: { type: string, format: date, nullable: true, description: When it was processed ("tramitada"); null if not yet. }
-        delivered_on: { type: string, format: date, nullable: true, description: When it reached the person; null if not yet. }
+        club_processed: { type: boolean, description: "Whether the club processes the type (it has a price in some year). Only those are paid and delivered." }
+        processed_on: { type: string, format: date, nullable: true, description: "When it was processed (tramitada), or for a type the club does not process the day it was obtained; null if not yet." }
+        delivered_on: { type: string, format: date, nullable: true, description: "When it reached the person; null if not yet, and always null for a type the club does not process." }
         extends_license_id: { type: integer, nullable: true, description: The license of the same person and year this one extends. }
 
     BoardPosition:

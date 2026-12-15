@@ -23,7 +23,7 @@ const FILTERS = {
   'unpaid-due': (p) => owes(p),
   'no-license': (p, l) => p.due === 'paid' && !l,
   unprocessed: (_p, l) => l?.price != null && l.paid && !l.processed_on,
-  undelivered: (_p, l) => l?.price != null && l.processed_on && !l.delivered_on,
+  undelivered: (_p, l) => l?.club_processed && l.processed_on && !l.delivered_on,
 };
 
 // Who has to pay: a member with no due for the year whose age band costs something (one that costs
@@ -65,6 +65,14 @@ function licenseButtons(l) {
   </div>`;
 }
 
+// A license of a type the club does not process has no delivery: it is only obtained, on a single
+// date (the processed one).
+function deliveredText(l) {
+  if (!l.club_processed) return '—';
+  if (l.delivered_on) return formatDate(l.delivered_on);
+  return l.processed_on ? '<span class="badge">Pendiente</span>' : '—';
+}
+
 // One row for each person, with their name, the year and the due once; what is about the licenses
 // (which, paid, processed, delivered) goes one under another, a line for each, in the same order in
 // every cell. `licenses` are the ones the filter keeps: none (`[null]`) for who has none.
@@ -82,7 +90,7 @@ function rowHtml(p, licenses) {
     <td>${lines((l) => `${escapeHtml(l.type)}${l.extends_license_id ? ' <span class="badge">ampliación</span>' : ''}`)}</td>
     <td class="nowrap">${lines(licensePayment)}</td>
     <td class="nowrap">${lines((l) => (l.processed_on ? formatDate(l.processed_on) : '<span class="badge">Pendiente</span>'))}</td>
-    <td class="nowrap">${lines((l) => (l.delivered_on ? formatDate(l.delivered_on) : l.processed_on ? '<span class="badge">Pendiente</span>' : '—'))}</td>
+    <td class="nowrap">${lines(deliveredText)}</td>
     ${actions}
   </tr>`;
 }

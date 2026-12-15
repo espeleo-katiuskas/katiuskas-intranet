@@ -353,7 +353,8 @@ Directiva).
   `income_account_id` if several accept licenses, and `occurred_on`, today by default), which
   records the payment in the accounting in the same database transaction. It is neither processed
   nor delivered until `PUT /licenses/{id}/progress` says so. A license of any other type is
-  recorded as done and with no price, and takes no payment. The type may limit the age (the year
+  recorded as processed (obtained) on its date, with no price, no payment and no delivery
+  (`delivered_on` is refused: `license_not_deliverable`). The type may limit the age (the year
   of the license minus the year of birth). See "Licenses" in `architecture.md`.
   - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`, `transaction_id`,
     `account_id`, `income_account_id`, `occurred_on`, `extends_license_id`, `price`,
@@ -365,7 +366,7 @@ Directiva).
     409 `due_not_paid`, `nothing_to_pay`, `no_license_account`, `income_account_required`,
     `account_has_children`, `not_active_member`, `transaction_not_for_licenses`,
     `license_in_year`, `extended_not_processed`, `already_extended`, `not_an_extension`,
-    `delivered_not_processed`, `no_price_for_year`, `age_out_of_range`
+    `delivered_not_processed`, `license_not_deliverable`, `no_price_for_year`, `age_out_of_range`
 - **PUT** `/licenses/{id}` — *Admin*. Corrects a license.
   - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`
   - returns: 200 `License`
@@ -384,7 +385,7 @@ Directiva).
   - body: `processed_on`, `delivered_on`
   - returns: 200 `License`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_date`; 404 `not_found`;
-    409 `delivered_not_processed`, `license_not_paid`
+    409 `delivered_not_processed`, `license_not_paid`, `license_not_deliverable`
 - **PUT** `/licenses/{id}/payment` — *Admin*. Records the payment, in one of two ways. With
   `transaction_id` it ties the license to a transaction already in the accounting (it needs an
   entry on an `allows_licenses` account). With `account_id`, the asset account the money went
@@ -1827,7 +1828,8 @@ Nested fields:
 | `price` | number |
 | `paid` | boolean |
 | `paid_on` | datetime |
-| `processed_on` | date |
+| `club_processed` | boolean (the club processes the type: only those are paid and delivered) |
+| `processed_on` | date (for a type the club does not process, the day it was obtained) |
 | `delivered_on` | date |
 | `extends_license_id` | integer |
 

@@ -12,14 +12,15 @@ import {
 } from './payment-accounts.js';
 
 // "pagada, tramitada, por entregar": the three things a license of the club goes through, which are
-// recorded apart. A license the club did not collect and that is already done says nothing.
+// recorded apart. A license of a type the club does not process has none of them (one date, when
+// it was obtained) and says nothing.
 export function licenseStatusText(l) {
-  if (l.price == null && !l.paid && l.processed_on && l.delivered_on) return '';
+  if (!l.club_processed && l.price == null && !l.paid) return '';
   const parts = [];
   if (l.paid) parts.push('pagada');
   else if (l.price != null) parts.push(`por pagar ${formatCurrency(l.price)}`);
   parts.push(l.processed_on ? 'tramitada' : 'por tramitar');
-  if (l.processed_on) parts.push(l.delivered_on ? 'entregada' : 'por entregar');
+  if (l.processed_on && l.club_processed) parts.push(l.delivered_on ? 'entregada' : 'por entregar');
   return parts.join(', ');
 }
 
@@ -67,15 +68,17 @@ export function openLicenseProgressDialog(license, { who = '', onSaved } = {}) {
           <input id="lp-processed" type="date">
           <button type="button" class="btn btn-secondary btn-small" data-clear="lp-processed">Quitar</button>
         </div>
-        <div class="field">
+        <div class="field" data-delivered-field>
           <label for="lp-delivered">Entregada el</label>
           <input id="lp-delivered" type="date">
           <button type="button" class="btn btn-secondary btn-small" data-clear="lp-delivered">Quitar</button>
         </div>
       </div>
-      <p class="hint">Una licencia no se puede entregar antes de tramitarla. «Quitar» deja la fecha
-        vacía, como si todavía no hubiera pasado; al quitar la de tramitada se quita también la de
-        entregada.</p>`,
+      <p class="hint" data-club-hint>Una licencia no se puede entregar antes de tramitarla. «Quitar»
+        deja la fecha vacía, como si todavía no hubiera pasado; al quitar la de tramitada se quita
+        también la de entregada.</p>
+      <p class="hint" data-other-hint hidden>El club no tramita este tipo de licencia: solo tiene la
+        fecha en que se obtuvo, y no se entrega.</p>`,
   );
   dialog.onclick = (event) => {
     const clear = event.target.closest('button[data-clear]');
@@ -86,6 +89,10 @@ export function openLicenseProgressDialog(license, { who = '', onSaved } = {}) {
   describe(dialog, license, who);
   dialog.querySelector('#lp-processed').value = license.processed_on?.slice(0, 10) ?? '';
   dialog.querySelector('#lp-delivered').value = license.delivered_on?.slice(0, 10) ?? '';
+  // Only a license of a type the club processes is delivered.
+  dialog.querySelector('[data-delivered-field]').hidden = !license.club_processed;
+  dialog.querySelector('[data-club-hint]').hidden = !license.club_processed;
+  dialog.querySelector('[data-other-hint]').hidden = license.club_processed;
   const save = dialog.querySelector('[data-save]');
   save.onclick = async () => {
     save.disabled = true;

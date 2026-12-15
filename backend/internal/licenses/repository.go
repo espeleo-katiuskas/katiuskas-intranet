@@ -67,7 +67,8 @@ func displayType(name string, otherDetail *string) string {
 
 const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
 	l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
-	(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)`
+	(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
+	EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)`
 
 // canProcessSQL works out whether the club processes the type of license_types: it has a price in
 // some year. There is no column for it.
@@ -88,7 +89,7 @@ func scanLicense(row scanner, withLogin bool) (License, error) {
 		dest = append(dest, &l.UserLogin)
 	}
 	dest = append(dest, &l.LicenseTypeID, &name, &l.OtherDetail, &l.IssuedDate, &l.Year,
-		&l.TransactionID, &l.CreatedAt, &l.Price, &l.ProcessedOn, &l.DeliveredOn, &l.ExtendsLicenseID, &l.PaidOn)
+		&l.TransactionID, &l.CreatedAt, &l.Price, &l.ProcessedOn, &l.DeliveredOn, &l.ExtendsLicenseID, &l.PaidOn, &l.ClubProcessed)
 	if err := row.Scan(dest...); err != nil {
 		return l, err
 	}
@@ -445,7 +446,8 @@ func (r *Repository) ListByTransaction(ctx context.Context, transactionID int64)
 	return r.queryLicenses(ctx, true, `
 		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
 			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
-			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)
+			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
+			EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)
 		FROM licenses l
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id
@@ -465,12 +467,14 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]License, error) {
 	case "processing":
 		where = ` AND l.processed_on IS NULL`
 	case "delivery":
-		where = ` AND l.processed_on IS NOT NULL AND l.delivered_on IS NULL`
+		where = ` AND l.processed_on IS NOT NULL AND l.delivered_on IS NULL
+			AND EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)`
 	}
 	return r.queryLicenses(ctx, true, `
 		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
 			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
-			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id)
+			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
+			EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)
 		FROM licenses l
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id
