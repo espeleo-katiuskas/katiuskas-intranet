@@ -1219,7 +1219,8 @@ paths:
             price for that year or any earlier one) or age_out_of_range (the person's age in
             year, the year minus the year of birth, is outside the ages of
             the type), due_not_paid (the person has no annual due for
-            year), nothing_to_pay (a payment for a license with no price),
+            year), on_leave (a license of the club for somebody on temporary
+            leave every day of year), nothing_to_pay (a payment for a license with no price),
             no_license_account, income_account_required or
             account_has_children.
 
@@ -1766,8 +1767,9 @@ paths:
       description: >
         Admin and board. The dues paid for the year (default: this one), with each person's login and
         the date of the payment, ordered by name, and the people who owe it: those who are a member on
-        the last day of the year (today, if it has not come yet) and have no due for it. Also the
-        years that have any due, newest first.
+        the last day of the year (today, if it has not come yet) and have no due for it, except those on
+        temporary leave every day of the year (listed in on_leave). Also the years that have any due,
+        newest first.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: year, in: query, required: false, schema: { type: integer, minimum: 1900, maximum: 2200 } }
@@ -6665,10 +6667,11 @@ components:
       properties:
         years: { type: array, items: { type: integer }, description: "The years that have any due, newest first." }
         members: { type: array, items: { type: string }, description: "Logins of everybody who was a member at some moment of the year, by name." }
+        on_leave: { type: array, items: { type: string }, description: "Logins of those members who are on temporary leave every day of the year (their leaves may be several, one after the other, or open): they owe no due, so they are not in unpaid." }
         paid: { type: array, items: { $ref: "#/components/schemas/Due" } }
         unpaid:
           type: array
-          description: People who are members at the end of the year and have no due for it.
+          description: People who are members at the end of the year and have no due for it, except those on temporary leave all year (on_leave).
           items:
             type: object
             properties:

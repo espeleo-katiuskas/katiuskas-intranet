@@ -49,6 +49,7 @@ function dueCell(p) {
     if (p.free) return 'Exenta';
     return transactionAnchor(p.transactionId, p.paidAt ? formatDate(p.paidAt) : 'Pagada');
   }
+  if (p.onLeave) return '<span class="badge">Baja temporal</span>';
   if (p.due !== 'owed') return '—';
   if (p.fee === 0) return '<span class="badge">Sin cuota</span>';
   return `<span class="badge">Por pagar</span>${p.fee == null ? '' : ` ${escapeHtml(formatCurrency(p.fee))}`}`;
@@ -149,6 +150,7 @@ function merge(dues, list) {
     });
   }
   for (const u of dues.unpaid) Object.assign(get(u.user_login), { due: 'owed', fee: u.amount });
+  for (const login of dues.on_leave) get(login).onLeave = true;
   for (const l of list.filter((x) => members.has(x.user_login))) {
     get(l.user_login).licenses.push(l);
   }

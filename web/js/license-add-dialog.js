@@ -132,12 +132,29 @@ function managedOf(year) {
 // Offers only the types that fit: for the person's age, and, if they already have a license of the
 // club that year, those the club does not process (somebody's own, from elsewhere) and the ones
 // that extend it. The chosen one stays if it is still among them.
+// Whether the temporary leaves cover every day of the year, several of them one after the other
+// included (as the API decides it: `on_leave`).
+function onLeaveAllYear(year) {
+  const day = 24 * 60 * 60 * 1000;
+  const last = Date.UTC(year, 11, 31);
+  let covered = Date.UTC(year, 0, 1); // the first day not covered yet
+  const leaves = [...state.leaves].sort((a, b) => a.start_date.localeCompare(b.start_date));
+  for (const leave of leaves) {
+    const start = Date.parse(leave.start_date.slice(0, 10));
+    if (start > covered) break;
+    const end = leave.end_date ? Date.parse(leave.end_date.slice(0, 10)) : Number.POSITIVE_INFINITY;
+    covered = Math.max(covered, end + day);
+  }
+  return covered > last;
+}
+
 function fillTypes() {
   const select = dialog.querySelector('#al-license-type');
   const chosen = select.value;
   const year = Number(dialog.querySelector('#al-year').value);
   const managed = managedOf(year);
-  const upToDate = state.dueYears == null || state.dueYears.has(year);
+  const onLeave = onLeaveAllYear(year);
+  const upToDate = !onLeave && (state.dueYears == null || state.dueYears.has(year));
   const types = typesForAge(year).filter(
     (t) =>
       (upToDate || !t.can_process) &&
@@ -156,7 +173,11 @@ function fillTypes() {
       `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que ${ageVerb(year, state.birthMonthDay)} en ${year}.`,
     );
   }
-  if (!upToDate) {
+  if (onLeave) {
+    notes.push(
+      `Está de baja temporal todo ${year}: no paga la cuota y el club no le tramita una licencia, solo se pueden anotar las que no tramita el club.`,
+    );
+  } else if (!upToDate) {
     notes.push(
       `No ha pagado la cuota de ${year}: hasta entonces solo se pueden anotar licencias que el club no tramita. Para una del club, apunta antes su cuota.`,
     );
@@ -286,9 +307,10 @@ export async function openAddLicenseDialog({ login, who = '', types, licenses, y
   const encodedLogin = encodeURIComponent(login);
   // What is read about the person and the accounts; whatever cannot be read holds nothing back,
   // since the API checks the age, the annual due and the accounts anyway.
-  const [person, dues, accounts] = await Promise.all([
+  const [person, dues, leaves, accounts] = await Promise.all([
     apiFetch(`/users/${encodedLogin}`).catch(() => null),
     apiFetch(`/users/${encodedLogin}/dues`).catch(() => null),
+    apiFetch(`/users/${encodedLogin}/leaves`).catch(() => null),
     loadPaymentAccounts().catch(() => null),
   ]);
   const born = Number(person?.birth_date?.slice(0, 4));
@@ -297,6 +319,7 @@ export async function openAddLicenseDialog({ login, who = '', types, licenses, y
     birthYear: born > 1900 ? born : null,
     birthMonthDay: born > 1900 ? person.birth_date.slice(5, 10) : null,
     dueYears: dues ? new Set(dues.map((d) => d.year)) : null,
+    leaves: leaves ?? [],
     accounts,
     types,
     typesById: Object.fromEntries(types.map((t) => [t.id, t])),

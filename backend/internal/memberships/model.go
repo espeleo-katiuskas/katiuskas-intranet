@@ -159,10 +159,12 @@ type PersonDueFee struct {
 // YearDues is what GET /dues says about one year: the dues paid for it, the people who were members
 // at the end of it (or are today, for this year or a later one) and have no due for it, and the
 // years that have any due at all, newest first. Members lists the logins of everybody who was a
-// member at some moment of the year, whether they have a due or not.
+// member at some moment of the year, whether they have a due or not. OnLeave lists those of them who
+// are on temporary leave every day of the year: they do not owe the due (they are not in Unpaid).
 type YearDues struct {
 	Years   []int       `json:"years"`
 	Members []string    `json:"members"`
+	OnLeave []string    `json:"on_leave"`
 	Paid    []Due       `json:"paid"`
 	Unpaid  []UnpaidDue `json:"unpaid"`
 }

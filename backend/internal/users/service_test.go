@@ -564,7 +564,9 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, former, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-400), year-1) // not this year's
 
 		board := person("board")
-		exec(`INSERT INTO board_members (user_id, position, start_date) VALUES ($1, 'secretary', $2)`, board, day(-60))
+		// A secretary is one person at a time, so the second of the two is a vocal.
+		position := []string{"secretary", "member_at_large"}[i]
+		exec(`INSERT INTO board_members (user_id, position, start_date) VALUES ($1, $2, $3)`, board, position, day(-60))
 
 		admin := person("admin")
 		exec(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, admin, testutil.RoleID(t, tx, "admin"))

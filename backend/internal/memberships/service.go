@@ -191,6 +191,12 @@ func (s *Service) ListDuesForTransaction(ctx context.Context, transactionID int6
 }
 
 // ListDuesForYear says what has been paid for a year and who still owes it (see YearDues).
+// OnLeaveAllYear reports whether the person is on temporary leave every day of the year (see
+// Repository.OnLeaveAllYear).
+func (s *Service) OnLeaveAllYear(ctx context.Context, userID int64, year int) (bool, error) {
+	return s.repo.OnLeaveAllYear(ctx, userID, year)
+}
+
 func (s *Service) ListDuesForYear(ctx context.Context, year int) (YearDues, error) {
 	return s.repo.ListDuesForYear(ctx, year)
 }

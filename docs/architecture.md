@@ -593,8 +593,9 @@ join, and then one more each following year.
 - It is what `/cuotas` shows: the dues paid for the year, as in the listing above but of everybody
   and with each person's login, and the people who owe it: those with a period that covers the last
   day of the year (today, if it has not come yet) and no due for it. A person who left before the
-  year ended is not asked for it, and a temporary leave does not exempt anybody. It also returns
-  the years that have dues, for the selector.
+  year ended is not asked for it, and neither is one on temporary leave every day of the year (the
+  leaves may be several, one after the other, or still open: `on_leave` lists them). A leave of part
+  of the year exempts nobody. It also returns the years that have dues, for the selector.
 
 **Frontend and limits**
 
@@ -689,7 +690,8 @@ there is no flag. `Service.Create` decides what a new license is from its type:
   already in the accounting) or `account_id` (recorded in the same database transaction, so a
   payment that cannot be recorded leaves no license); neither is `payment_required`.
 - It is only entered for somebody who is up to date with their payments: who has the annual due
-  of the license's year, paid or exempt (`due_not_paid`).
+  of the license's year, paid or exempt (`due_not_paid`), and not on temporary leave every day of
+  that year, which the club does not process a license for (`on_leave`).
 - Any other type is a license obtained elsewhere that is only being recorded: no price (sending
   one is `price_not_allowed`) and `processed_on` is its `issued_date`: that is its only date,
   because it has no delivery either (`delivered_on` stays null and sending one is

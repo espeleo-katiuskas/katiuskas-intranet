@@ -57,6 +57,9 @@ var (
 	// ErrDueNotPaid means the person has no annual due for the license's year, so they are not up
 	// to date with their payments and the club does not take a license from them.
 	ErrDueNotPaid = errors.New("the person has not paid the annual due of the license's year")
+	// ErrOnLeave means the person is on temporary leave every day of the license's year, so the
+	// club does not take a license of its own for them.
+	ErrOnLeave = errors.New("the person is on temporary leave all year, so the club cannot process a license for them")
 	// ErrPaymentRequired means a license of a type the club processes with a price was entered
 	// with neither its payment nor the transaction that paid it: the club only takes licenses it
 	// has been paid for.
@@ -187,6 +190,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (License, error) {
 		return License{}, err
 	}
 	if licenseType.CanProcess {
+		if onLeave, err := s.memberships.OnLeaveAllYear(ctx, in.UserID, in.Year); err != nil {
+			return License{}, err
+		} else if onLeave {
+			return License{}, ErrOnLeave
+		}
 		if err := s.checkUpToDate(ctx, in.UserID, in.Year); err != nil {
 			return License{}, err
 		}

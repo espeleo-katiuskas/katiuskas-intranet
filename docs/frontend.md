@@ -2797,12 +2797,13 @@ it — see [Accounting](backend-internals.md#accounting)).
   /dues`), by name; dues and licenses of somebody who was not are not shown. Each row has the person
   (a link to `/socio`), the year, the due (the day it was paid; "Exenta" for one of an age band that
   costs nothing; "Por pagar" with its amount if the person owes it, "Sin cuota" if what they owe is
-  0 €; a dash if they neither paid nor owe it), and, if they have a license, which one (a badge
-  "ampliación" on an extension), the day it was paid (or "Por pagar" with its price), processed and
-  delivered ("Pendiente" until then). Each person is one row: somebody with several licenses has
-  them one under another in the license columns (in the same order in each), and somebody with none
-  has dashes. It is built in the browser from `GET /dues?year=` (who has paid and who owes) and `GET
-  /licenses?year=`.
+  0 €; "Baja temporal" for who is on temporary leave every day of the year and has no due, since
+  they owe none and are not counted as unpaid; a dash if they neither paid nor owe it), and, if they
+  have a license, which one (a badge "ampliación" on an extension), the day it was paid (or "Por
+  pagar" with its price), processed and delivered ("Pendiente" until then). Each person is one row:
+  somebody with several licenses has them one under another in the license columns (in the same
+  order in each), and somebody with none has dashes. It is built in the browser from `GET
+  /dues?year=` (who has paid and who owes) and `GET /licenses?year=`.
 - "Mostrar" filters the rows: todos, socios sin pagar la cuota, con la cuota pagada y sin licencia
   (nobody who has any license of the year, with a price or not), con la licencia pagada y sin
   tramitar (only licenses that have a price), and con la licencia tramitada y sin entregar (only
@@ -2888,9 +2889,11 @@ it — see [Accounting](backend-internals.md#accounting)).
   person has one license of the club per year and any other can only extend it, so when they already
   have one that year the list has only the types the club does not process and the ones that can
   extend it (those say "(ampliación)", "Ampliación de" is not optional and a line says why); with
-  none every type is offered. The dialog also reads the person's dues (`GET /users/{login}/dues`):
+none every type is offered. The dialog also reads the person's dues (`GET /users/{login}/dues`):
   without the annual due of the year it is not up to date with its payments and the types the club
-  processes are left out, with a line that says to record the due first. When the type is processed
+  processes are left out, with a line that says to record the due first. Somebody on temporary leave
+  every day of the year (the leaves, read with `GET /users/{login}/leaves`, may be several one after
+  the other) gets the same, with a line that says so (`on_leave` in the API). When the type is processed
   by the club the license is paid there and then: the dialog says the price of the type for the year
   and the ages it is for, asks for the account the money goes into, the day and, if several accept
   licenses, the income account (the accounts are those of the payment dialog,

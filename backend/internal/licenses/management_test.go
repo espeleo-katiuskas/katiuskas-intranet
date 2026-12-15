@@ -546,6 +546,31 @@ func TestAPriceHoldsForTheFollowingYearsInTheExtensionCheck(t *testing.T) {
 	}
 }
 
+// Somebody on temporary leave every day of the year has no annual due and the club does not take a
+// license of its own for them (not even if they have the due of that year from before the leave),
+// but a license obtained elsewhere can still be recorded.
+func TestAMemberOnLeaveAllYearHasNoLicenseOfTheClub(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	if _, err := memberships.NewRepository(m.tx).CreateLeave(ctx, memberships.CreateLeaveInput{
+		UserID: m.person.ID, StartDate: date("2026-01-01"), EndDate: ptrTime(date("2026-12-31")),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.request(t, "A BASICA", nil); !errors.Is(err, licenses.ErrOnLeave) {
+		t.Errorf("expected ErrOnLeave, got %v", err)
+	}
+	if _, err := m.request(t, "ZERO", nil); err != nil {
+		t.Errorf("a license of another federation can still be recorded: %v", err)
+	}
+	// Only the leave's year: the year before, with no leave, is as usual.
+	in := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "A BASICA"),
+		IssuedDate: date("2025-02-01"), Year: 2025, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
+	if _, err := m.svc.Create(ctx, in); err != nil {
+		t.Errorf("2025 is not a year on leave: %v", err)
+	}
+}
+
 func TestAgeRangeOfAType(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
@@ -761,3 +786,5 @@ func TestAPriceMakesATypeProcessedByTheClub(t *testing.T) {
 		t.Errorf("without its last price it no longer is: %+v", lt)
 	}
 }
+
+func ptrTime(t time.Time) *time.Time { return &t }

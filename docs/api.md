@@ -330,7 +330,8 @@ Directiva).
   - returns: 200 `PersonDueFee`
   - errors: 400 `invalid_year`; 404 `not_found`
 - **GET** `/dues` — *Admin or board*. The dues paid for a year and who still owes it: the people who
-  are a member on the last day of the year (today, if it has not come yet) and have no due for it.
+  are a member on the last day of the year (today, if it has not come yet) and have no due for it,
+  except those on temporary leave every day of the year, who owe nothing (`on_leave` lists them).
   Also who was a member at some moment of the year (`members`, by name) and the years that have
   dues, newest first.
   - query: `year` (default: this one)
@@ -363,7 +364,8 @@ Directiva).
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `invalid_license_type`,
     `invalid_other_detail`, `unknown_transaction`, `invalid_extension`, `invalid_price`,
     `price_not_allowed`, `payment_required`, `unknown_account`, `account_not_asset`;
-    409 `due_not_paid`, `nothing_to_pay`, `no_license_account`, `income_account_required`,
+    409 `due_not_paid`, `on_leave` (a license of the club for somebody on temporary leave every day
+    of its year), `nothing_to_pay`, `no_license_account`, `income_account_required`,
     `account_has_children`, `not_active_member`, `transaction_not_for_licenses`,
     `license_in_year`, `extended_not_processed`, `already_extended`, `not_an_extension`,
     `delivered_not_processed`, `license_not_deliverable`, `no_price_for_year`, `age_out_of_range`
@@ -1799,6 +1801,7 @@ Nested fields:
 |---|---|
 | `years` | `[integer]` |
 | `members` | `[string]` (logins of who was a member at some moment of the year) |
+| `on_leave` | `[string]` (of those, who is on temporary leave every day of the year) |
 | `paid` | `[Due]` |
 | `unpaid` | `[{ user_login, amount }]` (`amount`: what the due costs for the person, `null` if no band) |
 

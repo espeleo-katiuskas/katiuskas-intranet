@@ -1169,3 +1169,77 @@ func TestListDuesForYearSeparatesPaidFromOwed(t *testing.T) {
 		t.Errorf("nobody was a member in 2019 yet: %v", m)
 	}
 }
+
+// A person who is on temporary leave every day of the year does not owe its annual due: the leaves
+// may be several, one after the other, or one that is still open.
+func TestOnLeaveAllYearDoesNotOweTheDue(t *testing.T) {
+	tx := testutil.NewTx(t)
+	repo := memberships.NewRepository(tx)
+	ctx := context.Background()
+	year := time.Now().Year()
+	day := func(month time.Month, d int) time.Time { return time.Date(year, month, d, 0, 0, 0, 0, time.UTC) }
+	member := func() testutil.TestUser {
+		u := testutil.InsertUser(t, tx, "")
+		if _, err := repo.Create(ctx, memberships.CreateInput{UserID: u.ID, StartDate: date("2015-01-01")}); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	leave := func(u testutil.TestUser, start time.Time, end *time.Time) {
+		if _, err := repo.CreateLeave(ctx, memberships.CreateLeaveInput{UserID: u.ID, StartDate: start, EndDate: end}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	endOf := func(month time.Month, d int) *time.Time { t := day(month, d); return &t }
+
+	twoLeaves := member()
+	leave(twoLeaves, day(time.January, 1), endOf(time.June, 30))
+	leave(twoLeaves, day(time.July, 1), endOf(time.December, 31))
+	open := member()
+	leave(open, date("2020-03-01"), nil)
+	almost := member()
+	leave(almost, day(time.January, 1), endOf(time.December, 30))
+	never := member()
+
+	for _, c := range []struct {
+		name string
+		user testutil.TestUser
+		want bool
+	}{{"two leaves one after the other", twoLeaves, true}, {"an open leave", open, true}, {"all but the last day", almost, false}, {"no leave", never, false}} {
+		got, err := repo.OnLeaveAllYear(ctx, c.user.ID, year)
+		if err != nil || got != c.want {
+			t.Errorf("%s: OnLeaveAllYear = %v, %v; want %v", c.name, got, err, c.want)
+		}
+	}
+
+	dues, err := repo.ListDuesForYear(ctx, year)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inList := func(list []string, login string) bool {
+		for _, l := range list {
+			if l == login {
+				return true
+			}
+		}
+		return false
+	}
+	unpaid := func(login string) bool {
+		for _, u := range dues.Unpaid {
+			if u.UserLogin == login {
+				return true
+			}
+		}
+		return false
+	}
+	for _, u := range []testutil.TestUser{twoLeaves, open} {
+		if !inList(dues.OnLeave, u.Login) || unpaid(u.Login) {
+			t.Errorf("%s should be on leave and not owe the due", u.Login)
+		}
+	}
+	for _, u := range []testutil.TestUser{almost, never} {
+		if inList(dues.OnLeave, u.Login) || !unpaid(u.Login) {
+			t.Errorf("%s should not be on leave all year and should owe the due", u.Login)
+		}
+	}
+}
