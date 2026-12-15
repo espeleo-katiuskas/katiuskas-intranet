@@ -2753,14 +2753,15 @@ it — see [Accounting](backend-internals.md#accounting)).
   due or license on record to this one, or the next one in December; there is no "all years", which
   with decades of data would be a very long table).
 - It has a row for each person who was a member at some moment of the year (`members` of `GET
-  /dues`) and for each license of theirs, by name; dues and licenses of somebody who was not are not
-  shown. Each row has the person (a link to `/socio`), the year, the due (the day it was paid;
-  "Exenta" for one of an age band that costs nothing; "Por pagar" with its amount if the person owes
-  it, "Sin cuota" if what they owe is 0 €; a dash if they neither paid nor owe it), and, if they
-  have a license, which one (a badge "ampliación" on an extension), the day it was paid (or "Por
-  pagar" with its price), processed and delivered ("Pendiente" until then). Somebody with two
-  licenses has two rows; somebody with none has one with dashes. It is built in the browser from
-  `GET /dues?year=` (who has paid and who owes) and `GET /licenses?year=`.
+  /dues`), by name; dues and licenses of somebody who was not are not shown. Each row has the person
+  (a link to `/socio`), the year, the due (the day it was paid; "Exenta" for one of an age band that
+  costs nothing; "Por pagar" with its amount if the person owes it, "Sin cuota" if what they owe is
+  0 €; a dash if they neither paid nor owe it), and, if they have a license, which one (a badge
+  "ampliación" on an extension), the day it was paid (or "Por pagar" with its price), processed and
+  delivered ("Pendiente" until then). Each person is one row: somebody with several licenses has
+  them one under another in the license columns (in the same order in each), and somebody with none
+  has dashes. It is built in the browser from `GET /dues?year=` (who has paid and who owes) and `GET
+  /licenses?year=`.
 - "Mostrar" filters the rows: todos, socios sin pagar la cuota, con la cuota pagada y sin licencia
   (nobody who has any license of the year, with a price or not), con la licencia pagada y sin
   tramitar, and con la licencia tramitada y sin entregar; the last two keep only licenses that
@@ -2768,15 +2769,14 @@ it — see [Accounting](backend-internals.md#accounting)).
   cuota" does not include those whose due costs 0 €. The line above the table counts the people of
   the year, whatever the filter. (`GET /licenses` also takes `pending`, which
   this page does not use any more.)
-- For an admin everything is done from the row (board only reads). The first row of each person
-  has the buttons that are about the person: "Cuota" (not when the due is paid), which opens the
-  dialog of the due, and "+ Licencia", which opens the one that adds a license (the person's
-  licenses of the year tell it which ones can be extended). Each row with a license has
-  "Tramitación" and, if the license has a price or is already paid (an old one can be paid and
-  have no price), "Pago", which open the two dialogs below. After any of them the list is read
-  again. A person with no due, no license and not a member at the end of the year has no row, so
-  a first due or license for somebody new is registered from their page (`/socio`) or from the
-  transaction in `/cuenta`.
+- For an admin everything is done from the row (board only reads). The row of each person has first
+  the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
+  of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of
+  the year tell it which ones can be extended). Then, one line for each license, come its buttons:
+  "Tramitación" and, if the license has a price or is already paid (an old one can be paid and have
+  no price), "Pago", which open the two dialogs below. After any of them the list is read again.
+  Somebody who was not a member in the year has no row, so a first due or license for them is
+  registered from their page (`/socio`) or from the transaction in `/cuenta`.
 - Admin also has "Cuota anual por edad" (`due-fees.js`): the bands of ages with what the due
   costs in each (`/due-fees`), edited one by one in a dialog ("+ Franja", "Editar", "Borrar"). The
   age is the one the person turns in the year of the due, and an amount changes what is asked

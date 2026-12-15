@@ -65,18 +65,24 @@ function licenseButtons(l) {
   </div>`;
 }
 
-function rowHtml(p, l, first) {
+// One row for each person, with their name, the year and the due once; what is about the licenses
+// (which, paid, processed, delivered) goes one under another, a line for each, in the same order in
+// every cell. `licenses` are the ones the filter keeps: none (`[null]`) for who has none.
+function rowHtml(p, licenses) {
   const person = `<td><a href="/socio?login=${encodeURIComponent(p.login)}">${escapeHtml(personName(p.login))}</a></td>`;
-  const common = `${person}<td>${yearSelect.value}</td><td class="nowrap">${dueCell(p)}</td>`;
+  const lines = (render) =>
+    licenses.map((l) => `<div class="license-line">${l ? render(l) : '—'}</div>`).join('');
   const actions = isAdmin
-    ? `<td class="row-actions">${first ? personButtons(p) : ''}${l ? licenseButtons(l) : ''}</td>`
+    ? `<td class="row-actions">${personButtons(p)}${licenses
+        .filter(Boolean)
+        .map(licenseButtons)
+        .join('')}</td>`
     : '';
-  if (!l) return `<tr>${common}<td>—</td><td>—</td><td>—</td><td>—</td>${actions}</tr>`;
-  return `<tr>${common}
-    <td>${escapeHtml(l.type)}${l.extends_license_id ? ' <span class="badge">ampliación</span>' : ''}</td>
-    <td class="nowrap">${licensePayment(l)}</td>
-    <td class="nowrap">${l.processed_on ? formatDate(l.processed_on) : '<span class="badge">Pendiente</span>'}</td>
-    <td class="nowrap">${l.delivered_on ? formatDate(l.delivered_on) : l.processed_on ? '<span class="badge">Pendiente</span>' : '—'}</td>
+  return `<tr>${person}<td>${yearSelect.value}</td><td class="nowrap">${dueCell(p)}</td>
+    <td>${lines((l) => `${escapeHtml(l.type)}${l.extends_license_id ? ' <span class="badge">ampliación</span>' : ''}`)}</td>
+    <td class="nowrap">${lines(licensePayment)}</td>
+    <td class="nowrap">${lines((l) => (l.processed_on ? formatDate(l.processed_on) : '<span class="badge">Pendiente</span>'))}</td>
+    <td class="nowrap">${lines((l) => (l.delivered_on ? formatDate(l.delivered_on) : l.processed_on ? '<span class="badge">Pendiente</span>' : '—'))}</td>
     ${actions}
   </tr>`;
 }
@@ -85,14 +91,10 @@ function render() {
   const keep = FILTERS[filterSelect.value];
   const rows = [];
   for (const p of people) {
-    // A person's own buttons go on the first row that is shown, whatever the filter hides.
-    let first = true;
+    // A person is one row, with the licenses that the filter keeps; none kept, no row.
     const candidates = p.licenses.length === 0 ? [null] : p.licenses;
-    for (const l of candidates) {
-      if (keep && !keep(p, l)) continue;
-      rows.push(rowHtml(p, l, first));
-      first = false;
-    }
+    const kept = candidates.filter((l) => !keep || keep(p, l));
+    if (kept.length > 0) rows.push(rowHtml(p, kept));
   }
   body.innerHTML = rows.length
     ? rows.join('')
@@ -101,7 +103,6 @@ function render() {
   summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota.`;
 }
 
-// Only people who were members at some moment of the year are listed, whatever else they have.
 function merge(dues, list) {
   const members = new Set(dues.members);
   const byLogin = new Map();

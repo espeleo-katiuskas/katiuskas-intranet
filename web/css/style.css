@@ -2870,3 +2870,8 @@ html.map-is-expanded {
 
 /* The payment fields of the "+ Licencia" dialog, a grid of their own under the first one. */
 #al-payment { margin-top: 12px; }
+
+/* The licenses of a person on /cuotas, one line each in every cell. */
+.license-line + .license-line {
+  margin-top: 0.9rem;
+}
