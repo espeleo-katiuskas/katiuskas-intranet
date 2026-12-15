@@ -18,7 +18,7 @@ import { itemLabel } from './material-common.js';
 import { initSessionsPanel } from './sessions-panel.js';
 import { initUserFilesBrowser } from './user-files.js';
 import { initLicenseFiles } from './license-files.js';
-import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
+import { openLicenseDialog } from './license-dialogs.js';
 import { openAddLicenseDialog } from './license-add-dialog.js';
 import { trackDirtyFields, markFieldsClean } from './form-dirty.js';
 import { initPersonHistory } from './person-history.js';
@@ -546,10 +546,8 @@ function renderTimelineEvent(event) {
     `;
   } else if (isRealAdmin && event.type === 'license') {
     actions = `
-      <button type="button" class="btn btn-secondary btn-small" data-license-progress="${event.license.id}">Tramitación</button>
-      ${event.license.price == null && !event.license.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-license-payment="${event.license.id}">Pago</button>`}
+      <button type="button" class="btn btn-secondary btn-small" data-manage-license="${event.license.id}">Gestionar</button>
       <button type="button" class="btn btn-secondary btn-small" data-edit-license="${event.license.id}">Editar</button>
-      <button type="button" class="btn btn-danger btn-small" data-delete-license="${event.license.id}">Borrar</button>
     `;
   } else if (isRealAdmin && event.type === 'board_start') {
     actions = `
@@ -950,37 +948,20 @@ document.getElementById('timeline-list').addEventListener('click', async (event)
     return;
   }
 
-  const licenseStateButton = event.target.closest(
-    'button[data-license-progress], button[data-license-payment]',
-  );
-  if (licenseStateButton) {
-    const progress = licenseStateButton.dataset.licenseProgress;
-    const license = licensesById[Number(progress ?? licenseStateButton.dataset.licensePayment)];
-    const options = { onSaved: loadTimeline };
-    if (progress) openLicenseProgressDialog(license, options);
-    else openLicensePaymentDialog(license, options);
+  const manageLicenseButton = event.target.closest('button[data-manage-license]');
+  if (manageLicenseButton) {
+    openLicenseDialog(licensesById[Number(manageLicenseButton.dataset.manageLicense)], {
+      onSaved: async () => {
+        await loadTimeline();
+        await loadMember();
+      },
+    });
     return;
   }
 
   const editLicenseButton = event.target.closest('button[data-edit-license]');
   if (editLicenseButton) {
     openEditLicenseDialog(licensesById[Number(editLicenseButton.dataset.editLicense)]);
-    return;
-  }
-
-  const deleteLicenseButton = event.target.closest('button[data-delete-license]');
-  if (deleteLicenseButton) {
-    if (!confirm('¿Borrar esta licencia?')) return;
-    deleteLicenseButton.disabled = true;
-    try {
-      await apiFetch(`/licenses/${deleteLicenseButton.dataset.deleteLicense}`, {
-        method: 'DELETE',
-      });
-      await loadTimeline();
-    } catch (err) {
-      deleteLicenseButton.disabled = false;
-      showError(err.message);
-    }
     return;
   }
 

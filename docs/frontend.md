@@ -2772,9 +2772,8 @@ it — see [Accounting](backend-internals.md#accounting)).
 - For an admin everything is done from the row (board only reads). The row of each person has first
   the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
   of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of
-  the year tell it which ones can be extended). Then, one line for each license, come its buttons:
-  "Tramitación" and, if the license has a price or is already paid (an old one can be paid and have
-  no price), "Pago", which open the two dialogs below. After any of them the list is read again.
+  the year tell it which ones can be extended). Then, one for each license, comes its button:
+  "Gestionar", which opens the dialog of the license below. After any dialog the list is read again.
   Somebody who was not a member in the year has no row, so a first due or license for them is
   registered from their page (`/socio`) or from the transaction in `/cuenta`.
 - Admin also has "Cuota anual por edad" (`due-fees.js`): the bands of ages with what the due
@@ -2811,22 +2810,24 @@ it — see [Accounting](backend-internals.md#accounting)).
 
 #### The dialogs (`license-dialogs.js`)
 
-- `openLicenseProgressDialog(license, { who, onSaved })` asks for the date it was processed and the
-  date it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not yet"). Each date has
-  a "Quitar" button that empties it, and emptying the processed one empties the delivered one too
-  (a license is never delivered without being processed). For a license of a type the club does
-  not process (`club_processed` false) it has only the first date, with a line that says so: it is
-  only obtained, never delivered.
-- `openLicensePaymentDialog(license, …)` records the payment in the accounting, as the payment of
-  a distribution is: it asks for the asset account the money went into (the last one used is
-  remembered) and the day, and for the income account only when several accept licenses
-  (`PUT /licenses/{id}/payment` with `account_id`). With no income account marked for licenses it
-  says so, and cannot save. For a paid license it only offers "Quitar el pago" (`DELETE`), which
-  leaves the transaction in Contabilidad. Since a license is entered paid, it is for the ones that
-  were entered before that, or whose payment was taken back: the API does not process a license
-  with a price until it is paid (`license_not_paid`, in `error-texts.js`).
-- They are built the first time they are opened (no markup on the pages) and used by `/cuotas`
-  and `/socio`. `licenseStatusText(license)` is how the state reads ("por pagar 30,00 €,
+- `openLicenseDialog(license, { who, onSaved })` is the one dialog that manages a license, opened by
+  "Gestionar". **Pago**: it says if the license is paid (the day and the price) or owed. For a paid
+  one "Quitar el pago" (`DELETE /licenses/{id}/payment`, asking first) takes it back and leaves the
+  transaction in Contabilidad. For an owed one, "Registrar el cobro al guardar" asks for the asset
+  account the money went into (the last one used is remembered), the day, and the income account
+  only when several accept licenses (`PUT /licenses/{id}/payment` with `account_id`, as the payment
+  of a distribution is recorded); with no income account marked for licenses it says so and cannot
+  be ticked. A license of a type the club does not process has no price and no payment.
+  **Tramitación y entrega**: the day it was processed and the day it was delivered (`PUT
+  /licenses/{id}/progress`; an empty date is "not yet"), each with a "Quitar" button, and emptying
+  the processed one empties the delivered one too (a license is never delivered without being
+  processed, nor processed before it is paid: `license_not_paid`, in `error-texts.js`). For a type
+  the club does not process (`club_processed` false) it has only the first date, with a line that
+  says so: it is only obtained, never delivered. "Guardar" records the payment if it was asked for
+  and then the dates, if they changed; "Eliminar la licencia" (`DELETE /licenses/{id}`, asking
+  first; the API refuses one that has an extension) is done at once.
+- It is built the first time it is opened (no markup on the pages) and used by `/cuotas` and
+  `/socio`. `licenseStatusText(license)` is how the state reads ("por pagar 30,00 €,
   tramitada, por entregar"; empty for a license of another federation, already done, with no
   price).
 
@@ -2852,9 +2853,9 @@ it — see [Accounting](backend-internals.md#accounting)).
   price shown is the difference. For any other type it says that it is recorded as done, with no
   price and no delivery. The API's refusals (a second license that year, an age out of the range, no
   price for the year, no annual due…) show with their own text in `error-texts.js`.
-- In the "Historial como socio" a license says its state after its type, and has Tramitación and
-  Pago (only if it has a price) besides Editar and Borrar. `/perfil` shows the same state, with no
-  buttons.
+- In the "Historial como socio" a license says its state after its type, and has "Gestionar" (the
+  dialog above, which also deletes it) and "Editar" (its type, year and date). `/perfil` shows the
+  same state, with no buttons.
 - Licenses can still be registered from the transaction that paid them on `/cuenta`, as above.
 
 ## Loading data in parallel

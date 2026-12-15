@@ -1,8 +1,15 @@
 // What the pages that handle federative licenses share (/cuotas and a person's history on
-// /socio): how the state of a license reads, and the two dialogs that change it — when it was
-// processed and delivered, and which transaction paid it. The dialogs are built here, once, the
-// first time they are opened, so no page has to carry their markup.
-import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from './api.js';
+// /socio): how the state of a license reads, and the one dialog that manages it — its payment, when
+// it was processed and delivered, and deleting it. The dialog is built here, once, the first time
+// it is opened, so no page has to carry its markup.
+import {
+  apiFetch,
+  escapeHtml,
+  formatCurrency,
+  formatDate,
+  showError,
+  showFeedback,
+} from './api.js';
 import { initModal, openModal } from './modal.js';
 import {
   accountOptions,
@@ -24,150 +31,114 @@ export function licenseStatusText(l) {
   return parts.join(', ');
 }
 
-const dialogs = {};
+const LAST_ACCOUNT_KEY = 'katiuskas:license-account';
 
-function build(id, title, bodyHtml) {
-  const dialog = document.createElement('dialog');
-  dialog.id = id;
-  dialog.className = 'panel modal';
-  dialog.innerHTML = `
+let dialog = null;
+
+function build() {
+  const el = document.createElement('dialog');
+  el.id = 'license-dialog';
+  el.className = 'panel modal';
+  el.innerHTML = `
     <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
-    <h3>${title}</h3>
+    <h3>Gestionar licencia</h3>
     <p class="hint" data-license></p>
-    ${bodyHtml}
+    <h4>Pago</h4>
+    <p data-payment-state></p>
+    <p data-unpay-row><button type="button" class="btn btn-danger btn-small" data-unpay>Quitar el pago</button></p>
+    <div data-record-block>
+      <label class="checkbox-label" for="lic-record"><input id="lic-record" type="checkbox"> Registrar el cobro al guardar</label>
+      <div data-record hidden>
+        <div class="field-grid">
+          <div class="field">
+            <label for="lic-account">Cuenta en la que se ingresa</label>
+            <select id="lic-account"></select>
+          </div>
+          <div class="field">
+            <label for="lic-paid-on">Fecha del cobro</label>
+            <input id="lic-paid-on" type="date">
+          </div>
+          <div class="field" data-income-field hidden>
+            <label for="lic-income">Cuenta de ingresos</label>
+            <select id="lic-income"></select>
+          </div>
+        </div>
+        <p class="hint" data-record-hint>Se anota en Contabilidad una transacción con el precio de la
+          licencia. Si el cobro ya está anotado, asigna la licencia desde esa transacción, en
+          Contabilidad.</p>
+      </div>
+    </div>
+    <h4>Tramitación y entrega</h4>
+    <div class="field-grid">
+      <div class="field">
+        <label for="lic-processed">Tramitada el</label>
+        <input id="lic-processed" type="date">
+        <button type="button" class="btn btn-secondary btn-small" data-clear="lic-processed">Quitar</button>
+      </div>
+      <div class="field" data-delivered-field>
+        <label for="lic-delivered">Entregada el</label>
+        <input id="lic-delivered" type="date">
+        <button type="button" class="btn btn-secondary btn-small" data-clear="lic-delivered">Quitar</button>
+      </div>
+    </div>
+    <p class="hint" data-club-hint>Una licencia no se puede entregar antes de tramitarla, ni
+      tramitarla antes de pagarla. «Quitar» deja la fecha vacía, como si todavía no hubiera pasado;
+      al quitar la de tramitada se quita también la de entregada.</p>
+    <p class="hint" data-other-hint hidden>El club no tramita este tipo de licencia: solo tiene la
+      fecha en que se obtuvo, y no se entrega.</p>
+    <p><button type="button" class="btn btn-danger btn-small" data-delete>Eliminar la licencia</button></p>
     <div class="panel-actions">
       <button type="button" class="btn btn-primary btn-small" data-save>Guardar</button>
       <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
     </div>`;
-  document.body.append(dialog);
-  initModal(dialog);
-  return dialog;
+  document.body.append(el);
+  initModal(el);
+  return el;
 }
 
-function dialogFor(key, id, title, bodyHtml) {
-  if (!dialogs[key]) dialogs[key] = build(id, title, bodyHtml);
-  return dialogs[key];
-}
+// The one dialog of a license: its payment (seen, recorded in the accounting as the payment of a
+// distribution is, or taken back, which leaves the transaction where it is), the day it was
+// processed and the day it was delivered (`PUT /licenses/{id}/progress`; an empty date is "not
+// yet"; a license of a type the club does not process has no delivery), and deleting it. "Guardar"
+// records the payment if it was asked for and then the dates if they changed; taking the payment
+// back and deleting the license are done at once, after asking.
+export async function openLicenseDialog(license, { who = '', onSaved } = {}) {
+  dialog ??= build();
+  const q = (selector) => dialog.querySelector(selector);
+  q('[data-license]').textContent = `${who ? `${who} — ` : ''}${license.type}, ${license.year}.`;
 
-function describe(dialog, l, who) {
-  dialog.querySelector('[data-license]').textContent =
-    `${who ? `${who} — ` : ''}${l.type}, ${l.year}.`;
-}
+  const priced = license.price != null;
+  q('[data-payment-state]').innerHTML = license.paid
+    ? `Pagada${license.paid_on ? ` el ${escapeHtml(formatDate(license.paid_on))}` : ''}${priced ? ` (${escapeHtml(formatCurrency(license.price))})` : ''}. Quitar el pago deja la transacción en Contabilidad, que se puede borrar allí.`
+    : priced
+      ? `Por pagar: <strong>${escapeHtml(formatCurrency(license.price))}</strong>.`
+      : 'Esta licencia no tiene precio: el club no la cobra.';
+  q('[data-unpay-row]').hidden = !license.paid;
+  q('[data-record-block]').hidden = license.paid || !priced;
+  const record = q('#lic-record');
+  record.checked = false;
+  q('[data-record]').hidden = true;
+  record.onchange = () => {
+    q('[data-record]').hidden = !record.checked;
+  };
 
-// A request goes through the club when its type is processed there: "por tramitar" until the
-// licence is asked for, and "por entregar" until it reaches the person. Both dates are optional,
-// and clearing one is leaving it empty.
-export function openLicenseProgressDialog(license, { who = '', onSaved } = {}) {
-  const dialog = dialogFor(
-    'progress',
-    'license-progress-dialog',
-    'Tramitación y entrega',
-    `<div class="field-grid">
-        <div class="field">
-          <label for="lp-processed">Tramitada el</label>
-          <input id="lp-processed" type="date">
-          <button type="button" class="btn btn-secondary btn-small" data-clear="lp-processed">Quitar</button>
-        </div>
-        <div class="field" data-delivered-field>
-          <label for="lp-delivered">Entregada el</label>
-          <input id="lp-delivered" type="date">
-          <button type="button" class="btn btn-secondary btn-small" data-clear="lp-delivered">Quitar</button>
-        </div>
-      </div>
-      <p class="hint" data-club-hint>Una licencia no se puede entregar antes de tramitarla. «Quitar»
-        deja la fecha vacía, como si todavía no hubiera pasado; al quitar la de tramitada se quita
-        también la de entregada.</p>
-      <p class="hint" data-other-hint hidden>El club no tramita este tipo de licencia: solo tiene la
-        fecha en que se obtuvo, y no se entrega.</p>`,
-  );
+  const processed = q('#lic-processed');
+  const delivered = q('#lic-delivered');
+  processed.value = license.processed_on?.slice(0, 10) ?? '';
+  delivered.value = license.delivered_on?.slice(0, 10) ?? '';
+  q('[data-delivered-field]').hidden = !license.club_processed;
+  q('[data-club-hint]').hidden = !license.club_processed;
+  q('[data-other-hint]').hidden = license.club_processed;
   dialog.onclick = (event) => {
     const clear = event.target.closest('button[data-clear]');
     if (!clear) return;
-    dialog.querySelector(`#${clear.dataset.clear}`).value = '';
-    if (clear.dataset.clear === 'lp-processed') dialog.querySelector('#lp-delivered').value = '';
+    q(`#${clear.dataset.clear}`).value = '';
+    if (clear.dataset.clear === 'lic-processed') delivered.value = '';
   };
-  describe(dialog, license, who);
-  dialog.querySelector('#lp-processed').value = license.processed_on?.slice(0, 10) ?? '';
-  dialog.querySelector('#lp-delivered').value = license.delivered_on?.slice(0, 10) ?? '';
-  // Only a license of a type the club processes is delivered.
-  dialog.querySelector('[data-delivered-field]').hidden = !license.club_processed;
-  dialog.querySelector('[data-club-hint]').hidden = !license.club_processed;
-  dialog.querySelector('[data-other-hint]').hidden = license.club_processed;
-  const save = dialog.querySelector('[data-save]');
-  save.onclick = async () => {
-    save.disabled = true;
-    try {
-      await apiFetch(`/licenses/${license.id}/progress`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          processed_on: dialog.querySelector('#lp-processed').value || null,
-          delivered_on: dialog.querySelector('#lp-delivered').value || null,
-        }),
-      });
-      showFeedback('Licencia actualizada.');
-      dialog.close();
-      await onSaved?.();
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      save.disabled = false;
-    }
-  };
-  openModal(dialog);
-}
 
-// Paying is recorded in the accounting, as the payment of a distribution is: the dialog asks for the
-// asset account (caja, banco…) the money went into and the day, and the API writes the transaction
-// (the price going into that account and out of the one that accepts licenses, which is asked for
-// only if there are several). A payment that is already in the accounting is attached to the license
-// from its transaction in Contabilidad instead. "Quitar el pago" takes it back and leaves the
-// transaction where it is.
-const LAST_ACCOUNT_KEY = 'katiuskas:license-account';
-
-export async function openLicensePaymentDialog(license, { who = '', onSaved } = {}) {
-  const dialog = dialogFor(
-    'payment',
-    'license-payment-dialog',
-    'Pago de la licencia',
-    `<p data-price></p>
-    <div data-record>
-      <div class="field-grid">
-        <div class="field">
-          <label for="lpay-account">Cuenta en la que se ingresa</label>
-          <select id="lpay-account"></select>
-        </div>
-        <div class="field">
-          <label for="lpay-date">Fecha del cobro</label>
-          <input id="lpay-date" type="date">
-        </div>
-        <div class="field" data-income-field hidden>
-          <label for="lpay-income">Cuenta de ingresos</label>
-          <select id="lpay-income"></select>
-        </div>
-      </div>
-      <p class="hint" data-record-hint>Se anota en Contabilidad una transacción con el precio de la
-        licencia. Si el cobro ya está anotado, asigna la licencia desde esa transacción, en
-        Contabilidad.</p>
-    </div>
-    <p data-paid hidden>Pagada. Quitar el pago deja la transacción en Contabilidad, que se puede
-      borrar allí.</p>
-    <p><button type="button" class="btn btn-danger btn-small" data-unpay>Quitar el pago</button></p>`,
-  );
-  describe(dialog, license, who);
-  dialog.querySelector('[data-price]').innerHTML =
-    license.price == null
-      ? 'Esta licencia no tiene precio.'
-      : `Precio: <strong>${escapeHtml(formatCurrency(license.price))}</strong>.`;
-  const save = dialog.querySelector('[data-save]');
-  const unpay = dialog.querySelector('[data-unpay]');
-  const record = dialog.querySelector('[data-record]');
-  record.hidden = license.paid;
-  save.textContent = 'Registrar el cobro';
-  save.hidden = license.paid;
-  unpay.hidden = !license.paid;
-  dialog.querySelector('[data-paid]').hidden = !license.paid;
-
-  if (!license.paid) {
+  const save = q('[data-save]');
+  save.disabled = false;
+  if (!license.paid && priced) {
     let found;
     try {
       found = await loadPaymentAccounts();
@@ -175,57 +146,77 @@ export async function openLicensePaymentDialog(license, { who = '', onSaved } = 
       showError(err.message);
       return;
     }
-    dialog.querySelector('#lpay-account').innerHTML = accountOptions(
-      found.assets,
-      rememberedAccount(LAST_ACCOUNT_KEY),
-    );
-    dialog.querySelector('#lpay-date').value = new Date().toLocaleDateString('sv-SE');
-    dialog.querySelector('#lpay-income').innerHTML = accountOptions(found.licenses);
-    dialog.querySelector('[data-income-field]').hidden = found.licenses.length < 2;
-    const missing = found.assets.length === 0 || found.licenses.length === 0;
-    save.disabled = missing;
+    q('#lic-account').innerHTML = accountOptions(found.assets, rememberedAccount(LAST_ACCOUNT_KEY));
+    q('#lic-paid-on').value = new Date().toLocaleDateString('sv-SE');
+    q('#lic-income').innerHTML = accountOptions(found.licenses);
+    q('[data-income-field]').hidden = found.licenses.length < 2;
+    const hint = q('[data-record-hint]');
     if (found.licenses.length === 0) {
-      dialog.querySelector('[data-record-hint]').textContent =
+      hint.textContent =
         'No hay ninguna cuenta de ingresos marcada para licencias: se marca al editar la cuenta, en Contabilidad.';
+      record.disabled = true;
     } else if (found.assets.length === 0) {
-      dialog.querySelector('[data-record-hint]').textContent =
-        'No hay ninguna cuenta de tipo activo en la que ingresar el cobro.';
+      hint.textContent = 'No hay ninguna cuenta de tipo activo en la que ingresar el cobro.';
+      record.disabled = true;
+    } else {
+      record.disabled = false;
     }
   }
 
-  async function send(method, body) {
-    save.disabled = true;
-    unpay.disabled = true;
+  // Runs what the buttons ask for, one request after another, and reloads the page's data.
+  async function run(done) {
+    const buttons = dialog.querySelectorAll(
+      'button[data-save], button[data-unpay], button[data-delete]',
+    );
+    for (const b of buttons) b.disabled = true;
     try {
-      await apiFetch(`/licenses/${license.id}/payment`, { method, body });
+      await done();
       showFeedback('Licencia actualizada.');
       dialog.close();
       await onSaved?.();
     } catch (err) {
       showError(err.message);
     } finally {
-      save.disabled = false;
-      unpay.disabled = false;
+      for (const b of buttons) b.disabled = false;
     }
   }
-  save.onclick = () => {
-    const account = dialog.querySelector('#lpay-account').value;
-    rememberAccount(LAST_ACCOUNT_KEY, account);
-    const incomeField = dialog.querySelector('[data-income-field]');
-    send(
-      'PUT',
-      JSON.stringify({
-        account_id: Number(account),
-        income_account_id: incomeField.hidden
-          ? null
-          : Number(dialog.querySelector('#lpay-income').value),
-        occurred_on: dialog.querySelector('#lpay-date').value || null,
-      }),
-    );
-  };
-  unpay.onclick = () => {
+
+  save.onclick = () =>
+    run(async () => {
+      if (record.checked) {
+        const account = q('#lic-account').value;
+        rememberAccount(LAST_ACCOUNT_KEY, account);
+        await apiFetch(`/licenses/${license.id}/payment`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            account_id: Number(account),
+            income_account_id: q('[data-income-field]').hidden
+              ? null
+              : Number(q('#lic-income').value),
+            occurred_on: q('#lic-paid-on').value || null,
+          }),
+        });
+      }
+      const processedOn = processed.value || null;
+      const deliveredOn = license.club_processed ? delivered.value || null : null;
+      if (
+        processedOn !== (license.processed_on?.slice(0, 10) ?? null) ||
+        deliveredOn !== (license.delivered_on?.slice(0, 10) ?? null)
+      ) {
+        await apiFetch(`/licenses/${license.id}/progress`, {
+          method: 'PUT',
+          body: JSON.stringify({ processed_on: processedOn, delivered_on: deliveredOn }),
+        });
+      }
+    });
+  q('[data-unpay]').onclick = () => {
     if (confirm('¿Quitar el pago de esta licencia? La transacción se queda donde está.')) {
-      send('DELETE');
+      run(() => apiFetch(`/licenses/${license.id}/payment`, { method: 'DELETE' }));
+    }
+  };
+  q('[data-delete]').onclick = () => {
+    if (confirm('¿Eliminar esta licencia por completo? No se puede deshacer.')) {
+      run(() => apiFetch(`/licenses/${license.id}`, { method: 'DELETE' }));
     }
   };
   openModal(dialog);

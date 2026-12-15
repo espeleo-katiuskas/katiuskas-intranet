@@ -7,7 +7,7 @@ import { apiFetch, escapeHtml, formatCurrency, formatDate, showError } from './a
 import { openDueDialog } from './due-dialog.js';
 import './due-fees.js';
 import { openAddLicenseDialog } from './license-add-dialog.js';
-import { openLicensePaymentDialog, openLicenseProgressDialog } from './license-dialogs.js';
+import { openLicenseDialog } from './license-dialogs.js';
 import { isAdminPage as isAdmin, licenseTypes, personName } from './licenses.js';
 
 const yearSelect = document.getElementById('year-select');
@@ -60,8 +60,7 @@ function personButtons(p) {
 
 function licenseButtons(l) {
   return `<div>
-    <button type="button" class="btn btn-secondary btn-small" data-progress="${l.id}">Tramitación</button>
-    ${l.price == null && !l.paid ? '' : `<button type="button" class="btn btn-secondary btn-small" data-payment="${l.id}">Pago</button>`}
+    <button type="button" class="btn btn-secondary btn-small" data-manage="${l.id}">Gestionar</button>
   </div>`;
 }
 
@@ -183,16 +182,10 @@ body.addEventListener('click', (event) => {
     }
     return;
   }
-  const progress = event.target.closest('button[data-progress]');
-  const payment = event.target.closest('button[data-payment]');
-  const button = progress ?? payment;
+  const button = event.target.closest('button[data-manage]');
   if (!button) return;
-  const l = licenses.find(
-    (x) => x.id === Number(button.dataset.progress ?? button.dataset.payment),
-  );
-  const options = { who: personName(l.user_login), onSaved: load };
-  if (progress) openLicenseProgressDialog(l, options);
-  else openLicensePaymentDialog(l, options);
+  const l = licenses.find((x) => x.id === Number(button.dataset.manage));
+  openLicenseDialog(l, { who: personName(l.user_login), onSaved: load });
 });
 
 yearSelect.addEventListener('change', load);

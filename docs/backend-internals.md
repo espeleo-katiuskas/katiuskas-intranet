@@ -1181,7 +1181,8 @@ That is what `/socio` and `/perfil` show.
   elsewhere (see "Licenses" in `architecture.md`).
 - Licenses can also be registered from the transaction that paid them, in Contabilidad (`/cuenta`).
 - The license shows in the "Historial como socio" like any other, with its state (paid, processed,
-  delivered) and Tramitación, Pago, Editar and Borrar. More in "Licenses" of `frontend.md`.
+  delivered), "Gestionar" (payment, dates and deleting) and Editar. More in "Licenses" of
+  `frontend.md`.
 
 ## Temporary leaves
 
