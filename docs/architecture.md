@@ -674,7 +674,8 @@ things that are recorded apart, in that order:
   transaction a new accounting transaction takes the price into the asset account and out of the
   income account that accepts licenses (`income_account_id` when several do, else the only one:
   `no_license_account` and `income_account_required` otherwise), described in Spanish ("Licencia A
-  BASICA 2026 de Nombre"), and the license points at it. Taking the payment back
+  BASICA 2026 de Nombre", or "Ampliación de licencia a B PLUS 2026 de Nombre" for an extension),
+  and the license points at it. Taking the payment back
   (`DELETE`) leaves that transaction where it is; it can be deleted in the accounting afterwards.
 - *Processed* (`processed_on`, "tramitada": the club has asked the federation for it) and
   *delivered* (`delivered_on`, it has reached the person): dates, null while it has not

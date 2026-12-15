@@ -90,6 +90,9 @@ func (r *Repository) RecordPayment(ctx context.Context, id int64, in RecordPayme
 		return License{}, err
 	}
 	description := fmt.Sprintf("Licencia %s %d de %s", l.Type, l.Year, name)
+	if l.ExtendsLicenseID != nil {
+		description = fmt.Sprintf("Ampliación de licencia a %s %d de %s", l.Type, l.Year, name)
+	}
 	var transactionID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO transactions (description, occurred_at) VALUES ($1, $2) RETURNING id`,
 		description, in.OccurredOn).Scan(&transactionID); err != nil {

@@ -585,6 +585,33 @@ func TestAnotherFederationsLicenseWithNoDateIsProcessedToday(t *testing.T) {
 	}
 }
 
+// The transaction that takes the payment says whether it is for a license or for its extension.
+func TestThePaymentOfAnExtensionIsDescribedAsOne(t *testing.T) {
+	m := newMgmt(t)
+	describe := func(l licenses.License) string {
+		var d string
+		if err := m.tx.QueryRow(context.Background(), `SELECT description FROM transactions WHERE id = $1`, *l.TransactionID).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	base, err := m.request(t, "A BASICA", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := describe(base); !strings.HasPrefix(d, "Licencia A BASICA 2026 de ") {
+		t.Errorf("description of a license = %q", d)
+	}
+	m.processed(t, base.ID)
+	ext, err := m.request(t, "B PLUS", &base.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := describe(ext); !strings.HasPrefix(d, "Ampliación de licencia a B PLUS 2026 de ") {
+		t.Errorf("description of an extension = %q", d)
+	}
+}
+
 func TestAgeRangeOfAType(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
