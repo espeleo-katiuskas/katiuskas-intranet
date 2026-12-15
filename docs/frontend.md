@@ -2809,9 +2809,11 @@ it — see [Accounting](backend-internals.md#accounting)).
   those of a type the club processes, which are the ones that are delivered: the others have a
   single date and an "Entregada" of "—"), and con la licencia tramitada y entregada (the due paid
   and a license that is delivered, or one of a type the club does not process: nothing is left to
-  do). "Socios sin pagar la cuota" does not include those whose due costs 0 €. The line above the
-  table counts the people of the year, whatever the filter. (`GET /licenses` also takes `pending`,
-  which this page does not use any more.)
+  do). "Socios sin pagar la cuota" does not include those whose due costs 0 €. Next to it, "Buscar
+  persona" keeps the people whose name has every word typed, in any order and ignoring accents and
+  case; it works together with the filter. The line above the table counts the people of the year,
+  whatever the filter. (`GET /licenses` also takes `pending`, which this page does not use any
+  more.)
 - For an admin everything is done from the row (board only reads). The row of each person has first
   the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
   of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of

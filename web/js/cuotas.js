@@ -3,7 +3,14 @@
 // processed and delivered. The dues come from GET /dues and the licenses from GET /licenses; the
 // "Mostrar" filter picks what is still to do. An admin changes a license from its row ("Tramitación",
 // "Pago"), and from the row of a person records their due ("Cuota") or adds a license ("+ Licencia").
-import { apiFetch, escapeHtml, formatCurrency, formatDate, showError } from './api.js';
+import {
+  apiFetch,
+  escapeHtml,
+  formatCurrency,
+  formatDate,
+  normalizeForSearch,
+  showError,
+} from './api.js';
 import { transactionAnchor } from './account-tree.js';
 import { openDueDialog } from './due-dialog.js';
 import './due-fees.js';
@@ -15,6 +22,7 @@ const yearSelect = document.getElementById('year-select');
 const filterSelect = document.getElementById('filter-select');
 const body = document.getElementById('fees-body');
 const summary = document.getElementById('summary');
+const peopleSearch = document.getElementById('people-search');
 
 let people = []; // { login, due: 'paid' | 'owed' | null, paidAt, free, fee, licenses: [] }, by name
 let licenses = [];
@@ -100,10 +108,17 @@ function rowHtml(p, licenses) {
   </tr>`;
 }
 
+// Every word typed has to be somewhere in the person's name, in any order.
+function matchesSearch(p) {
+  const words = normalizeForSearch(peopleSearch.value).split(/\s+/).filter(Boolean);
+  const name = normalizeForSearch(personName(p.login));
+  return words.every((word) => name.includes(word));
+}
+
 function render() {
   const keep = FILTERS[filterSelect.value];
   const rows = [];
-  for (const p of people) {
+  for (const p of people.filter(matchesSearch)) {
     // A person is one row, with the licenses that the filter keeps; none kept, no row.
     const candidates = p.licenses.length === 0 ? [null] : p.licenses;
     const kept = candidates.filter((l) => !keep || keep(p, l));
@@ -111,7 +126,7 @@ function render() {
   }
   body.innerHTML = rows.length
     ? rows.join('')
-    : `<tr><td colspan="${isAdmin ? 8 : 7}">No hay nadie con este filtro.</td></tr>`;
+    : `<tr><td colspan="${isAdmin ? 8 : 7}">No hay nadie con este filtro o búsqueda.</td></tr>`;
   const owed = people.filter(owes).length;
   summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota.`;
 }
@@ -201,5 +216,6 @@ body.addEventListener('click', (event) => {
 
 yearSelect.addEventListener('change', load);
 filterSelect.addEventListener('change', render);
+peopleSearch.addEventListener('input', render);
 await loadYears();
 await load();
