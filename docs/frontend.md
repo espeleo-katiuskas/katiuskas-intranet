@@ -75,6 +75,14 @@ address, shows nothing.
 `.topbar-user` (the greeting and the two buttons) wraps and may shrink to the width of the bar, so a
 very long name goes onto more lines instead of making the whole page wider than a phone screen.
 
+**Where am I.** Once a page has been scrolled past its topbar, a thin muted line hangs from the top
+of the window (`initPageContext` in `layout.js`, `.page-context`): the menu section the page
+belongs to and, if it is not the same words, the page's own title — the first `<h1>` inside
+`<main>`, read when the line shows and while scrolling, so it has what the page filled in later —
+as in "Contabilidad — Caja" or "Lugares — Cueva del Reguerillo". It sits on a zero-height sticky
+anchor, so it takes no room in the page, and is `aria-hidden`, since the heading is there already.
+A page that wants something else in it only has to put that in its `<h1>`.
+
 Its own `requireAnyRole` option additionally redirects home if the signed-in user holds none of the
 listed roles. These are the whole-page gates of `member.js` (admin/board), of
 `accounting.js`/`account.js` (admin/board/money) and of `admin.js` (admin), tighter than the

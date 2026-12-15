@@ -159,6 +159,7 @@ function renderShell() {
     `<div class="sidebar-header"><img src="/images/logo-katiuskas.png" alt="Club de Espeleología Katiuskas" class="sidebar-logo"><button type="button" id="sidebar-close" class="sidebar-close" aria-label="Cerrar menú">&times;</button></div>` +
     `<nav class="sidebar-nav" id="sidebar-nav">${NAV_ITEMS.map((item) => renderNavLink(item, activePath)).join('')}</nav>`;
   document.getElementById('topbar').innerHTML = TOPBAR_HTML;
+  initPageContext(activePath);
   // Anywhere but production says so, in the bar and in the tab's title.
   const environment = markEnvironmentInTitle();
   if (environment) {
@@ -168,6 +169,35 @@ function renderShell() {
     badge.hidden = false;
     document.getElementById('topbar').classList.add('topbar-not-production');
   }
+}
+
+// A thin line that appears at the top of the window once the page has been scrolled past its
+// topbar, so a long page still says where it is: the menu section the page belongs to and, when it
+// is not the same words, the page's own title (its first <h1> inside <main>: an account, a place,
+// a person…), as in "Contabilidad — Caja". It takes no room in the page and is hidden from screen
+// readers, which have the heading.
+function initPageContext(activePath) {
+  const section = NAV_ITEMS.find((item) => item.href === activePath)?.label ?? '';
+  const anchor = document.createElement('div');
+  anchor.className = 'page-context-anchor';
+  anchor.innerHTML = '<div class="page-context" aria-hidden="true"></div>';
+  const line = anchor.firstElementChild;
+  const topbar = document.getElementById('topbar');
+  topbar.after(anchor);
+
+  const update = () => {
+    const title = document.querySelector('main h1')?.textContent.trim() ?? '';
+    const text =
+      title && title !== section ? [section, title].filter(Boolean).join(' — ') : section;
+    if (line.textContent !== text) line.textContent = text;
+  };
+  new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) update();
+    line.classList.toggle('visible', !entry.isIntersecting);
+  }).observe(topbar);
+  window.addEventListener('scroll', () => line.classList.contains('visible') && update(), {
+    passive: true,
+  });
 }
 
 // What the menu offers with no connection: only the pages that work then (the home page, the

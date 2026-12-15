@@ -211,6 +211,43 @@ body {
   min-width: 0;
 }
 
+/* The line that says where the page is once it has been scrolled (see initPageContext): a sticky
+   zero-height anchor, so it takes no room, with the line itself hanging from it. */
+.page-context-anchor {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 20;
+}
+
+.page-context {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 3px 28px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.page-context.visible {
+  opacity: 1;
+}
+
+@media (max-width: 800px) {
+  .page-context {
+    padding: 3px 16px;
+  }
+}
+
 .topbar {
   display: flex;
   align-items: center;
