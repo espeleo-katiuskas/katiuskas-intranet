@@ -129,7 +129,10 @@ function render() {
     ? rows.join('')
     : `<tr><td colspan="${isAdmin ? 8 : 7}">No hay nadie con este filtro o búsqueda.</td></tr>`;
   const owed = people.filter(owes).length;
-  summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota.`;
+  const all = people.flatMap((p) => p.licenses);
+  const unprocessed = all.filter((l) => !l.processed_on).length;
+  const undelivered = all.filter((l) => l.club_processed && !l.delivered_on).length;
+  summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota. ${all.length} licencias, ${unprocessed} sin tramitar, ${undelivered} sin entregar.`;
 }
 
 function merge(dues, list) {
