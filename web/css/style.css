@@ -223,13 +223,17 @@ body {
 .page-context {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
-  padding: 3px 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 3px 14px;
   font-size: 0.78rem;
   color: var(--ink-muted);
   background: rgba(255, 255, 255, 0.94);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,12 +244,6 @@ body {
 
 .page-context.visible {
   opacity: 1;
-}
-
-@media (max-width: 800px) {
-  .page-context {
-    padding: 3px 16px;
-  }
 }
 
 .topbar {
