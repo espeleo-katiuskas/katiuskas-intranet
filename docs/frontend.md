@@ -2936,6 +2936,13 @@ is fast).
 - The page is open to any baseline role; names link to `/socio?login=…` only for admin and board.
 - The home page links to it under the "Junta directiva" section, and the sidebar keeps "Inicio"
   highlighted (`ACTIVE_ALIASES`).
+- An admin (and nobody else: the buttons are not drawn) manages the terms from the page itself.
+  "+ Miembro" opens a dialog for a new term (the person from the directory, the cargo, the first
+  day and, if it has ended, the last: `POST /users/{login}/board-members`). Each line has "Editar"
+  (cargo and dates of that term, with `PUT /board-members/{id}`; an empty last day reopens it) and
+  the entry line also has "Borrar", which removes the whole term (`DELETE /board-members/{id}`)
+  after asking. A term that overlaps another of the same person is refused by the API
+  (`overlapping_period`). The list is read again after each change.
 
 ### The sale over the counter (`distribution-sale.js`)
 

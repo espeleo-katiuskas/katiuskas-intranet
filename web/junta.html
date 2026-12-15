@@ -22,11 +22,46 @@
           <h1>Histórico de la Junta Directiva</h1>
           <p class="subtitle">Todos los cambios que ha habido, de los más recientes a los más antiguos: quién entró en cada cargo y quién lo dejó.</p>
         </div>
+        <button id="add-term" type="button" class="btn btn-secondary btn-small" data-roles="admin">+ Miembro</button>
       </div>
 
       <p id="feedback" class="success-message" hidden></p>
 
       <div id="board-history">Cargando…</div>
+
+      <dialog id="term-dialog" class="panel modal" data-roles="admin">
+        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
+        <h3 id="term-title">Nuevo miembro de la Junta Directiva</h3>
+        <div class="field-grid">
+          <div class="field" id="term-person-field">
+            <label for="term-person">Persona</label>
+            <input id="term-person" type="text" list="term-person-options" autocomplete="off" placeholder="Escribe un nombre…">
+            <datalist id="term-person-options"></datalist>
+          </div>
+          <div class="field">
+            <label for="term-position">Cargo</label>
+            <select id="term-position">
+              <option value="president">Presidente</option>
+              <option value="vice_president">Vicepresidente</option>
+              <option value="secretary">Secretario</option>
+              <option value="treasurer">Tesorero</option>
+              <option value="member_at_large">Vocal</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="term-start">Fecha de inicio</label>
+            <input id="term-start" type="date">
+          </div>
+          <div class="field">
+            <label for="term-end">Último día <span class="optional">(vacío = sigue en la junta)</span></label>
+            <input id="term-end" type="date">
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-small" id="term-save">Guardar</button>
+          <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
+        </div>
+      </dialog>
     </main>
   </div>
 </div>

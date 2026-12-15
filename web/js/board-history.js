@@ -1,10 +1,24 @@
-import { apiFetch, escapeHtml, formatDate, hasAnyRole, positionLabels, showError } from './api.js';
+import {
+  apiFetch,
+  escapeHtml,
+  formatDate,
+  hasAnyRole,
+  personPickerLabeler,
+  positionLabels,
+  renderPickerOptions,
+  resolvePickerId,
+  showError,
+  showFeedback,
+} from './api.js';
 import { initPage } from './layout.js';
+import { initModal, openModal } from './modal.js';
 
 // Every change there has been on the Junta Directiva, newest first: each term of GET
 // /board-members/history is two events, when the person enters the position and its last day (if it
 // has ended), put in order by date and grouped by year.
 const viewer = await initPage();
+// Only an admin changes who is on the board (the buttons are not drawn for anybody else).
+const isAdmin = hasAnyRole(viewer, ['admin']);
 // A person's page is only open to admin and board: for anybody else the name is plain text.
 const canOpenPeople = hasAnyRole(viewer, ['admin', 'board']);
 
@@ -29,6 +43,19 @@ function eventsOf(terms) {
   return events.sort((a, b) => b.date.localeCompare(a.date) || order[a.kind] - order[b.kind]);
 }
 
+let termsById = {};
+
+// "Editar" is on both lines of a term (its entry and its last day, which are two dates of the same
+// row); "Borrar" removes the whole term, so it is only on the entry.
+function actionsOf(event) {
+  if (!isAdmin) return '';
+  const id = event.term.id;
+  return `<span class="row-actions">
+      <button type="button" class="btn btn-secondary btn-small" data-edit-term="${id}">Editar</button>
+      ${event.kind === 'start' ? `<button type="button" class="btn btn-danger btn-small" data-delete-term="${id}">Borrar</button>` : ''}
+    </span>`;
+}
+
 function renderEvent(event) {
   const position = escapeHtml(positionLabels[event.term.position] ?? event.term.position);
   const text =
@@ -39,10 +66,12 @@ function renderEvent(event) {
     <div class="detail-row participant-row">
       <span class="nowrap">${formatDate(event.date)}</span>
       <span>${text}</span>
+      ${actionsOf(event)}
     </div>`;
 }
 
 function render(terms) {
+  termsById = Object.fromEntries(terms.map((t) => [t.id, t]));
   if (terms.length === 0) {
     container.innerHTML = '<p>Todavía no hay ningún cambio en la Junta Directiva.</p>';
     return;
@@ -61,9 +90,124 @@ function render(terms) {
     .join('');
 }
 
-try {
-  render(await apiFetch('/board-members/history'));
-} catch (err) {
-  container.innerHTML = '<p>No se pudo cargar el histórico.</p>';
-  showError(err.message);
+async function load() {
+  try {
+    render(await apiFetch('/board-members/history'));
+  } catch (err) {
+    container.innerHTML = '<p>No se pudo cargar el histórico.</p>';
+    showError(err.message);
+  }
 }
+
+// ---- Adding, editing and deleting a term (admin) ----
+const dialog = document.getElementById('term-dialog');
+const personInput = document.getElementById('term-person');
+const positionSelect = document.getElementById('term-position');
+const startInput = document.getElementById('term-start');
+const endInput = document.getElementById('term-end');
+const saveButton = document.getElementById('term-save');
+let editingId = null; // null while adding
+let personEntries = [];
+
+async function loadPeople() {
+  try {
+    const directory = await apiFetch('/users/directory');
+    const labelOf = personPickerLabeler(directory);
+    personEntries = directory
+      .slice()
+      .sort((a, b) =>
+        `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`, 'es'),
+      )
+      .map((p) => ({ id: p.login, label: labelOf(p) }));
+    document.getElementById('term-person-options').innerHTML = renderPickerOptions(personEntries);
+  } catch {
+    personEntries = [];
+  }
+}
+
+function openTermDialog(term) {
+  editingId = term?.id ?? null;
+  document.getElementById('term-title').textContent = term
+    ? `Editar cargo de ${term.first_name} ${term.last_name}`
+    : 'Nuevo miembro de la Junta Directiva';
+  document.getElementById('term-person-field').hidden = Boolean(term);
+  personInput.value = '';
+  positionSelect.value = term?.position ?? 'member_at_large';
+  startInput.value = term?.start_date.slice(0, 10) ?? new Date().toLocaleDateString('sv-SE');
+  endInput.value = term?.end_date?.slice(0, 10) ?? '';
+  openModal(dialog);
+}
+
+if (isAdmin) {
+  initModal(dialog);
+  loadPeople();
+  document.getElementById('add-term').addEventListener('click', () => openTermDialog(null));
+
+  saveButton.addEventListener('click', async () => {
+    const body = {
+      position: positionSelect.value,
+      start_date: startInput.value,
+      end_date: endInput.value || null,
+    };
+    if (!body.start_date) {
+      showError('Indica la fecha de inicio en la Junta Directiva.');
+      return;
+    }
+    if (body.end_date && body.end_date < body.start_date) {
+      showError('El último día no puede ser anterior al de inicio.');
+      return;
+    }
+    let path = `/board-members/${editingId}`;
+    if (editingId === null) {
+      const login = resolvePickerId(personEntries, personInput.value);
+      if (!login) {
+        showError('Elige a la persona de la lista.');
+        return;
+      }
+      path = `/users/${encodeURIComponent(login)}/board-members`;
+    }
+    saveButton.disabled = true;
+    try {
+      await apiFetch(path, {
+        method: editingId === null ? 'POST' : 'PUT',
+        body: JSON.stringify(body),
+      });
+      showFeedback(editingId === null ? 'Miembro añadido.' : 'Cargo actualizado.');
+      dialog.close();
+      await load();
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  container.addEventListener('click', async (event) => {
+    const edit = event.target.closest('button[data-edit-term]');
+    if (edit) {
+      openTermDialog(termsById[Number(edit.dataset.editTerm)]);
+      return;
+    }
+    const del = event.target.closest('button[data-delete-term]');
+    if (!del) return;
+    const term = termsById[Number(del.dataset.deleteTerm)];
+    const position = positionLabels[term.position] ?? term.position;
+    if (
+      !confirm(
+        `¿Borrar el cargo de ${position} de ${term.first_name} ${term.last_name}? Se quitan su entrada y su último día del histórico.`,
+      )
+    )
+      return;
+    del.disabled = true;
+    try {
+      await apiFetch(`/board-members/${term.id}`, { method: 'DELETE' });
+      showFeedback('Cargo borrado.');
+      await load();
+    } catch (err) {
+      del.disabled = false;
+      showError(err.message);
+    }
+  });
+}
+
+await load();
