@@ -31,7 +31,7 @@ let licenses = [];
 const FILTERS = {
   'unpaid-due': (p) => owes(p),
   'no-license': (p, l) => p.due === 'paid' && !l,
-  unprocessed: (_p, l) => l?.price != null && l.paid && !l.processed_on,
+  unprocessed: (_p, l) => l?.club_processed && l.paid && !l.processed_on,
   undelivered: (_p, l) => l?.club_processed && l.processed_on && !l.delivered_on,
   // Nothing left to do: the due is paid and the license is delivered, or is one the club does not
   // process (which is only recorded, never delivered).
