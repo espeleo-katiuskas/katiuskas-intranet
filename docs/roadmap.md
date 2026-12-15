@@ -462,3 +462,74 @@ Each step can be deployed alone and none makes anything public before the last o
   right to publish them, and nobody who owns the answer (decision 7).
 - **Cost and care**: a public site is read all day, so caching, monitoring and a person who answers
   what is reported are part of the work, not an extra.
+
+## Actions that cannot be undone
+
+A review of the API and of the pages (December 2026) looked for effects that cannot be taken back
+from the API or from the interface. Nothing in it is decided or built. The review compared the
+routes with what the pages call and then checked by hand the doubtful ones, so a call that a page
+builds indirectly may have been missed. The *Telegram* notices and the sign-in emails are sent
+and cannot be withdrawn, which is not listed again below.
+
+Every `POST` that creates something has its `DELETE`: there is no creation without its removal in
+the API.
+
+### Removals that the API has and no page offers
+
+What is created from the interface and then cannot be removed from it:
+
+- **A person** (`DELETE /users/{login}`). A person created by mistake stays: the nearest thing is
+  to end their membership, but they remain in the listings. The route already refuses the last
+  administrator (`last_admin`) and anybody who authored records that have no foreign key to them
+  (`has_references`), so a button needs the page to explain those two refusals.
+- **An account of the accounting** (`DELETE /accounts/{id}`). It can only be hidden.
+- **An activity** (`DELETE /activities/{id}`). It can be cancelled and reactivated, not deleted.
+- **A material item and a material movement** (`DELETE /material/items/{id}`, `DELETE
+  /material/movements/{id}`). A wrong item or movement is only corrected with another movement.
+- **An annual due** (`DELETE /dues/{id}`). It goes when the transaction that paid it is deleted,
+  which deletes it too. The one that has no transaction, of an age band that costs 0 €, cannot be
+  removed from the interface.
+
+### Actions the interface offers and nothing undoes
+
+- **Returning units of a distribution** (`POST /distributions/{id}/units/{unitID}/return`). The page
+  asks for confirmation ("No se puede deshacer"). The units can be added again with `POST
+  .../units`, but the numbers that were freed, the price and who recorded them are entered again.
+- **Returning a library loan or a material rental** (`POST
+  /library/items/{id}/loans/{loanId}/return`, `POST /material/movements/{id}/return`). There is no
+  way to reopen one. The only way is to delete the loan or the movement and enter it again with the
+  same dates (deleting a loan is admin only).
+- **Merging zones** (`POST /areas/{id}/merge`). The zone merged away is deleted and its places move
+  to the other; nothing records which places were its own, so it cannot be split again.
+- **Revoking a session** (`PATCH /users/{login}/tokens/{tokenID}`). The API can only change the
+  expiry of one that is still alive; the person signs in again with a new link.
+- **Marking the changes of an OpenStreetMap element as seen** (`POST
+  /places/{id}/links/osm/review`). It cannot be unmarked; it does no harm.
+- **Deleting a file** (of a transaction, a place, a system, a library item or an activity's
+  memoria). The bytes are removed from the disk with the row, so only a backup brings them back.
+- **Deleting a joining, a temporary leave or a board term.** The pages say "Esta acción no se puede
+  deshacer". It can be entered again with the same dates, but not with the same id.
+- **Deleting a place, a library item, a distribution, a budget or a transaction.** The record can
+  be created again, but its id and what hung from it are lost, and a transaction takes with it the
+  dues it paid.
+
+### Changes that replace what was there
+
+`PATCH /users/{login}`, `PUT /budgets/{year}`, `PUT /activities/{id}/places`, `PUT
+/systems/{id}/places` and the other `PUT`s that replace a whole object keep no previous value.
+They are undone only by sending what was there before, and the only record of it is the Telegram
+notice. The sale over the counter (`POST /distributions/{id}/sales`) does three things at once
+(the unit, the payment and the collection) and is undone in three calls: the reversal of the
+payment, `DELETE .../pickup` and `DELETE .../units/{unitID}`.
+
+### Questions to settle
+
+- **Deleting a person**: whether to build it, and then who can do it, what it says when the person
+  has records (`has_references`) and whether it should offer to end the membership instead.
+- **Reopening a return**: whether an admin may reopen a library loan or a rental, with a route of
+  its own, instead of deleting and entering again.
+- **A history of changes**: whether the API should keep the previous value of what a `PUT` or a
+  `PATCH` replaces (a table of changes, or soft deletion), which would also allow an undo.
+- **Which removals deserve a button**: accounts, activities, material and the annual due are
+  probably better left as they are (hide, cancel, correct with another movement) if the mistakes
+  they would fix are rare.
