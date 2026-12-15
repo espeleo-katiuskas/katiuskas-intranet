@@ -52,7 +52,7 @@ function actionsOf(event) {
   const id = event.term.id;
   return `<span class="row-actions">
       <button type="button" class="btn btn-secondary btn-small" data-edit-term="${id}">Editar</button>
-      ${event.kind === 'start' ? `<button type="button" class="btn btn-danger btn-small" data-delete-term="${id}">Borrar</button>` : ''}
+      ${event.kind === 'start' ? `<button type="button" class="btn btn-danger btn-small" data-delete-term="${id}" title="Elimina el cargo del histórico, como si nunca hubiera existido">Borrar</button>` : ''}
     </span>`;
 }
 
@@ -92,7 +92,7 @@ function currentBoardHtml(terms) {
       const actions = isAdmin
         ? `<span class="row-actions">
       <button type="button" class="btn btn-secondary btn-small" data-edit-term="${term.id}">Editar</button>
-      <button type="button" class="btn btn-danger btn-small" data-delete-term="${term.id}">Borrar</button>
+      <button type="button" class="btn btn-danger btn-small" data-delete-term="${term.id}" title="Elimina el cargo del histórico, como si nunca hubiera existido">Borrar</button>
     </span>`
         : '';
       return `
@@ -103,7 +103,10 @@ function currentBoardHtml(terms) {
     </div>`;
     })
     .join('');
-  return `<h2>Junta Directiva actual</h2>${
+  const hint = isAdmin
+    ? '<p class="hint">Para que alguien deje la junta, usa «Editar» y pon su último día. «Borrar» elimina el cargo del histórico, como si esa persona nunca hubiera sido miembro.</p>'
+    : '';
+  return `<h2>Junta Directiva actual</h2>${hint}${
     rows
       ? `<div class="detail-list">${rows}</div>`
       : '<p>Ahora mismo no hay nadie en la Junta Directiva.</p>'
@@ -237,7 +240,7 @@ if (isAdmin) {
     const position = positionLabels[term.position] ?? term.position;
     if (
       !confirm(
-        `¿Borrar el cargo de ${position} de ${term.first_name} ${term.last_name}? Se quitan su entrada y su último día del histórico.`,
+        `¿Borrar del histórico el cargo de ${position} de ${term.first_name} ${term.last_name}? Se elimina por completo, como si nunca hubiera sido miembro de la junta con ese cargo. Si solo ha dejado la junta, cancela y usa «Editar» para poner su último día.`,
       )
     )
       return;

@@ -2935,7 +2935,9 @@ is fast).
 - Above the history, "Junta Directiva actual" lists who is on the board today (the terms of `GET
   /board-members/history` that have started and not ended), by position (president, vice president,
   secretary, treasurer, vocales) and then by name, each with the day they entered. For an admin
-  each line has "Editar" and "Borrar" (the same dialog and requests as below).
+  each line has "Editar" and "Borrar" (the same dialog and requests as below), with a line that
+  says which is which: leaving the board is a last day set with "Editar", while "Borrar" erases
+  the term from the history as if it had never existed (the confirmation says so too).
 - `board-history.js` asks `GET /board-members/history` and turns each term into up to two events:
   "<name> entra como <cargo>" on its start date and "Último día de <name> como <cargo>" on its
   `end_date`.
