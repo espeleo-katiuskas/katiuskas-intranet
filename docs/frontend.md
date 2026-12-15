@@ -2494,6 +2494,8 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
   page as it was (`reloadEntriesInPlace`): it reads again as many rows as were showing, keeps the
   rows that were open and the scroll position, and opens the edited one, so only what changed
   differs. If the date did change, the row moved, and it is revealed like a new one.
+- Deleting a transaction also reads the list again in place: the same rows, the open ones and the
+  scroll position, minus the deleted row.
 
 #### Row detail
 

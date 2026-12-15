@@ -1088,7 +1088,7 @@ async function deleteTransaction(transactionId) {
     await apiFetch(`/transactions/${transactionId}`, { method: 'DELETE' });
     showFeedback('Transacción borrada.');
     await loadAccount();
-    await loadEntries();
+    await reloadEntriesInPlace();
   } catch (err) {
     showError(
       err.code === 'transaction_has_distribution_payments'
@@ -1239,15 +1239,16 @@ async function revealTransaction(id) {
 }
 
 // Reads the list again as long as it was (the pages "Ver más" had added) and leaves it as it was:
-// the same rows open, the same scroll, with only what changed different; and `open` is opened too.
-// If a search or dates now leave that transaction out, it is revealed instead.
-async function reloadEntriesInPlace(open) {
+// the same rows open, the same scroll, with only what changed different; and `open`, if given, is
+// opened too (if a search or dates now leave that transaction out, it is revealed instead). After
+// a deletion there is none.
+async function reloadEntriesInPlace(open = null) {
   const openIds = new Set(
     [...entriesTableBody.querySelectorAll('tr.entry-row[aria-expanded="true"]')].map(
       (row) => row.dataset.entryRow,
     ),
   );
-  openIds.add(String(open));
+  if (open != null) openIds.add(String(open));
   const { scrollX, scrollY } = window;
   const wanted = entriesLoaded; // the API gives at most a page at a time
   await loadEntries();
@@ -1255,7 +1256,7 @@ async function reloadEntriesInPlace(open) {
   const rows = [...entriesTableBody.querySelectorAll('tr.entry-row')].filter((row) =>
     openIds.has(row.dataset.entryRow),
   );
-  if (!rows.some((row) => row.dataset.entryRow === String(open))) {
+  if (open != null && !rows.some((row) => row.dataset.entryRow === String(open))) {
     await revealTransaction(open);
     return;
   }
