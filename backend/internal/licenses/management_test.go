@@ -478,9 +478,19 @@ func TestPricesAreSetForEachYear(t *testing.T) {
 	ctx := context.Background()
 	id := testutil.LicenseTypeID(t, m.tx, "A BASICA")
 
-	// 2027 has no price: the club cannot take a request for it yet.
-	if _, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027}); !errors.Is(err, licenses.ErrNoPriceForYear) {
-		t.Errorf("expected ErrNoPriceForYear, got %v", err)
+	// Before the first price the club cannot take a request.
+	if _, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2024-12-01"), Year: 2024,
+		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}); !errors.Is(err, licenses.ErrNoPriceForYear) {
+		t.Errorf("expected ErrNoPriceForYear before the first price, got %v", err)
+	}
+	// 2027 has no price of its own: the one of 2026 holds until it is changed.
+	held, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027,
+		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}})
+	if err != nil || held.Price == nil || *held.Price != 30 {
+		t.Errorf("expected the 2026 price to hold in 2027, got %+v, %v", held, err)
+	}
+	if err := m.svc.Delete(ctx, held.ID); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := m.svc.SetPrice(ctx, id, 2027, price(40)); err != nil {
 		t.Fatal(err)
@@ -518,6 +528,21 @@ func TestAnExtensionMustBeDearerThanWhatItExtends(t *testing.T) {
 	}
 	if _, err := m.svc.SetPrice(ctx, testutil.LicenseTypeID(t, m.tx, "A BASICA"), 2026, price(50)); !errors.Is(err, licenses.ErrExtensionNotDearer) {
 		t.Errorf("A BASICA at the price of B BASICA: expected ErrExtensionNotDearer, got %v", err)
+	}
+}
+
+func TestAPriceHoldsForTheFollowingYearsInTheExtensionCheck(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	// B PLUS (80) extends A BASICA (30) and B BASICA (50) in 2026; both keep those prices in 2027.
+	// Raising only A BASICA in 2027 to the price B PLUS holds there would break the rule even though
+	// B PLUS has no row of its own for 2027.
+	a := testutil.LicenseTypeID(t, m.tx, "A BASICA")
+	if _, err := m.svc.SetPrice(ctx, a, 2027, price(80)); !errors.Is(err, licenses.ErrExtensionNotDearer) {
+		t.Errorf("expected ErrExtensionNotDearer through the held price, got %v", err)
+	}
+	if _, err := m.svc.SetPrice(ctx, a, 2027, price(45)); err != nil {
+		t.Errorf("45 stays below the held prices: %v", err)
 	}
 }
 
@@ -583,13 +608,13 @@ func TestHandlerManagement(t *testing.T) {
 	if rec := doRequest(mux, http.MethodPut, typePath, admin, map[string]any{}); rec.Code != http.StatusOK {
 		t.Fatalf("update type: %d %s", rec.Code, rec.Body.String())
 	}
-	// The club processes the types that have a price: one with a price for another year only has
-	// none for this one.
+	// The club processes the types that have a price, and a price holds from its year on: a year
+	// before the first one has none.
 	if rec := doRequest(mux, http.MethodPut, typePath+"/prices/2025", admin, map[string]any{"price": 25}); rec.Code != http.StatusOK {
 		t.Fatalf("set the 2025 price: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", person.Login), admin,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026}); rec.Code != http.StatusConflict {
+		map[string]any{"license_type_id": typeID, "issued_date": "2024-01-01", "year": 2024}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "no_price_for_year") {
 		t.Errorf("expected 409 no_price_for_year, got %d: %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPut, typePath+"/prices/2026", board, map[string]any{"price": 30}); rec.Code != http.StatusForbidden {

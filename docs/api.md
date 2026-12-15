@@ -405,18 +405,20 @@ Directiva).
   - returns: 200 `[LicenseType]`
 - **PUT** `/license-types/{id}` — *Admin*. The ages it is
   for and the types that can be extended into it (`extendable_from` is replaced as a whole; one
-  extended into must cost more than its origin in every year both have a price).
+  extended into must cost more than its origin in every year both have a price, their own or the
+  one that still holds from an earlier year).
   - body: `min_age`, `max_age`, `extendable_from`
   - returns: 200 `LicenseType`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_age_range`, `self_extension`,
     `invalid_license_type`; 404 `not_found`; 409 `extension_not_dearer`
-- **PUT** `/license-types/{id}/prices/{year}` — *Admin*. What the club charges for the type in a
-  calendar year.
+- **PUT** `/license-types/{id}/prices/{year}` — *Admin*. What the club charges for the type from a
+  calendar year on: it holds for the following years until another is set.
   - body: `price*`
   - returns: 200 `LicenseType`
   - errors: 400 `invalid_id`, `invalid_year`, `invalid_body`, `invalid_price`; 404 `not_found`;
     409 `extension_not_dearer`
-- **DELETE** `/license-types/{id}/prices/{year}` — *Admin*. Removes that price.
+- **DELETE** `/license-types/{id}/prices/{year}` — *Admin*. Removes the price set for that year
+  (the years from it on cost what the latest earlier one says, or have none).
   - returns: 200 `LicenseType`
 - **GET** `/users/{login}/leaves` — *The person themselves, admin or board*. Temporary leaves of a
   person.
@@ -1808,7 +1810,7 @@ Nested fields:
 | `can_process` | boolean |
 | `min_age` | integer |
 | `max_age` | integer |
-| `prices` | `[{year, price}]` |
+| `prices` | `[{year, price}]` (the years in which it was set; it holds until the next one) |
 | `extendable_from` | `[integer]` |
 
 ### `License`

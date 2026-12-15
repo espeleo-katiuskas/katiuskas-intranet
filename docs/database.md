@@ -567,10 +567,11 @@ Constraints:
 
 ### `license_type_prices`
 
-What the club charges for a type, for each calendar year (the year the license covers). A type with
-no row for a year cannot be requested through the club that year. The price of an extension is the
-difference between the two prices of its year, so Go keeps the type extended into dearer than the
-one it comes from in every year both have a price (`extension_not_dearer`).
+What the club charges for a type from a calendar year on (the year the license covers): a row holds
+for the following years until the next row, so most years have no row of their own. A type with no
+row for that year or any earlier one cannot be requested through the club that year. The price of an
+extension is the difference between the two prices of its year, so Go keeps the type extended into
+dearer than the one it comes from in every year both have a price (`extension_not_dearer`).
 
 | Column | Type | Null | Default |
 |---|---|---|---|

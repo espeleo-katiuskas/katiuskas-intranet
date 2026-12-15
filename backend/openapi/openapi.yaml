@@ -1216,7 +1216,7 @@ paths:
             type of that license), delivered_not_processed,
             license_not_deliverable,
             no_price_for_year (the club processes the type but has set no
-            price for that year) or age_out_of_range (the person's age in
+            price for that year or any earlier one) or age_out_of_range (the person's age in
             year, the year minus the year of birth, is outside the ages of
             the type), due_not_paid (the person has no annual due for
             year), nothing_to_pay (a payment for a license with no price),
@@ -1446,9 +1446,10 @@ paths:
     put:
       summary: Set what the club charges for a license type in a year
       description: >
-        Admin-only. The price is per calendar year (the year the license
-        covers). A type that can be extended into another has to stay
-        cheaper than it.
+        Admin-only. The price is set from a calendar year (the year the
+        license covers) and holds for the following years until another
+        is set. A type that can be extended into another has to stay
+        cheaper than it in every year.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -6742,7 +6743,7 @@ components:
         max_age: { type: integer, nullable: true, description: Oldest age the type is for. Null = no limit. }
         prices:
           type: array
-          description: What the club charges, one entry for each year that has a price, by year.
+          description: What the club charges, one entry for each year in which the price was set, by year. A price holds for the following years until the next entry, so a year with no entry costs what the latest earlier one says.
           items:
             type: object
             properties:

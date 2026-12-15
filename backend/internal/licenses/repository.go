@@ -229,15 +229,26 @@ func (r *Repository) BirthYear(ctx context.Context, userID int64) (int, error) {
 }
 
 // extensionsDearer reports whether, in every year in which both the type
-// of an extension and the type it extends have a price, the first costs
-// more.
+// of an extension and the type it extends have a price (their own or the one
+// that still holds from an earlier year), the first costs more. The prices
+// only change in the years that one of the two has a row, so those are the
+// years checked.
 func extensionsDearer(ctx context.Context, q db.PGX) (bool, error) {
 	var bad bool
 	err := q.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM license_type_extensions e
-			JOIN license_type_prices f ON f.license_type_id = e.from_type_id
-			JOIN license_type_prices t ON t.license_type_id = e.to_type_id AND t.year = f.year
+			CROSS JOIN LATERAL (
+				SELECT year FROM license_type_prices
+				WHERE license_type_id IN (e.from_type_id, e.to_type_id)) y
+			JOIN LATERAL (
+				SELECT price FROM license_type_prices
+				WHERE license_type_id = e.from_type_id AND year <= y.year
+				ORDER BY year DESC LIMIT 1) f ON true
+			JOIN LATERAL (
+				SELECT price FROM license_type_prices
+				WHERE license_type_id = e.to_type_id AND year <= y.year
+				ORDER BY year DESC LIMIT 1) t ON true
 			WHERE t.price <= f.price)`).Scan(&bad)
 	return !bad, err
 }

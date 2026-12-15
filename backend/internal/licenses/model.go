@@ -47,14 +47,19 @@ type TypePrice struct {
 	Price float64 `json:"price"`
 }
 
-// PriceFor returns the price of the type for the year, if it has one.
+// PriceFor returns the price of the type for the year: the one set for that
+// year or, if there is none, the latest one set for an earlier year, since a
+// price holds until the club changes it. A year before the first price has
+// none.
 func (t LicenseType) PriceFor(year int) (float64, bool) {
+	found, price := false, 0.0
+	bestYear := 0
 	for _, p := range t.Prices {
-		if p.Year == year {
-			return p.Price, true
+		if p.Year <= year && (!found || p.Year > bestYear) {
+			found, price, bestYear = true, p.Price, p.Year
 		}
 	}
-	return 0, false
+	return price, found
 }
 
 // UpdateTypeInput replaces what the club decides about a catalog type

@@ -677,13 +677,14 @@ things that are recorded apart, in that order:
 - Only a license that has been **processed** makes somebody federated (`CurrentByUser`,
   `CurrentByUsers`, `IsCurrentlyFederated`): one paid and still to process does not.
 
-What the club can do is in the catalog: for each calendar year, the price of a type
-(`license_type_prices`; an admin sets them with `PUT /license-types/{id}/prices/{year}`). The club
-processes the types that have a price in some year; there is no flag. `Service.Create` decides what
-a new license is from its type:
+What the club can do is in the catalog: the price of a type, set for a calendar year and holding for
+the following ones until another is set (`license_type_prices`; an admin sets them with `PUT
+/license-types/{id}/prices/{year}`). The club processes the types that have a price in some year;
+there is no flag. `Service.Create` decides what a new license is from its type:
 
 - A type the club processes is entered **paid**: `price` is the price of the type for the
-  license's `year` (or the one the admin gives; with none for that year, `no_price_for_year`), and
+  license's `year` (or the one the admin gives; with none for that year or an earlier one,
+  `no_price_for_year`), and
   it is not processed or delivered unless the body says so. The payment is `transaction_id` (one
   already in the accounting) or `account_id` (recorded in the same database transaction, so a
   payment that cannot be recorded leaves no license); neither is `payment_required`.
