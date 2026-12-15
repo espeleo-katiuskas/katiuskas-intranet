@@ -12,6 +12,7 @@ import {
   showNotFound,
   stopAsNotFound,
 } from './api.js';
+import { transactionAnchor, transactionPageLink } from './account-tree.js';
 import { initPage } from './layout.js';
 import { initModal, openModal } from './modal.js';
 import { itemLabel } from './material-common.js';
@@ -506,6 +507,11 @@ async function buildTimelineEvents(memberships) {
   return data.events;
 }
 
+// The way to the payment in the accounting; this page is for admin and board, who can open it.
+function transactionButton(transactionId) {
+  return `<a class="btn btn-secondary btn-small" href="${transactionPageLink(transactionId)}">Transacción</a>`;
+}
+
 function renderTimelineEvent(event) {
   const isLastStatusEvent = event.statusKey && event.statusKey === lastStatusEventKey;
   let actions = '';
@@ -548,7 +554,10 @@ function renderTimelineEvent(event) {
     actions = `
       <button type="button" class="btn btn-secondary btn-small" data-manage-license="${event.license.id}">Gestionar</button>
       <button type="button" class="btn btn-secondary btn-small" data-edit-license="${event.license.id}">Editar</button>
+      ${event.license.transaction_id == null ? '' : transactionButton(event.license.transaction_id)}
     `;
+  } else if (event.type === 'due' && event.due.transaction_id != null) {
+    actions = transactionButton(event.due.transaction_id);
   } else if (isRealAdmin && event.type === 'board_start') {
     actions = `
       <button type="button" class="btn btn-secondary btn-small" data-edit-board="${event.boardMember.id}">Editar</button>
@@ -1046,7 +1055,7 @@ function renderMovementRow(m, itemsById) {
   return `
     <tr>
       <td>${item ? itemLabel(item) : `Material n.º ${m.item_id}`}</td>
-      <td>${movementTypeLabels[m.type] ?? m.type}</td>
+      <td>${transactionAnchor(m.transaction_id, movementTypeLabels[m.type] ?? m.type)}</td>
       <td>${m.quantity}</td>
       <td>${formatDate(m.transacted_at)}</td>
       <td>${returned}</td>

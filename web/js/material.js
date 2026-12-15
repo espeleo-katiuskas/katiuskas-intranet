@@ -11,6 +11,7 @@ import {
   showFeedback,
   showError,
 } from './api.js';
+import { transactionAnchor } from './account-tree.js';
 import { initPage } from './layout.js';
 import { initModal, openModal } from './modal.js';
 import { itemLabel, itemPickerText } from './material-common.js';
@@ -20,6 +21,8 @@ const user = await initPage();
 // sales, acquisitions, losses, abandonments, retirements, returns) — is for admin and board plus the
 // optional "material" role.
 const canManageMovements = hasAnyRole(user, ['admin', 'board', 'material']);
+// The accounting is for admin, board and money: only they get the link to a sale or rental's payment.
+const canOpenTransactions = hasAnyRole(user, ['admin', 'board', 'money']);
 
 const itemStatusLabels = {
   available: 'Disponible',
@@ -168,7 +171,7 @@ function renderMovementDetail(m) {
   const notes = m.notes ? ` · ${escapeHtml(m.notes)}` : '';
   return `
     <div class="detail-row">
-      <span>${formatDate(m.transacted_at)} · ${typeLabels[m.type] ?? m.type}${who} · cantidad ${m.quantity}${returned}${notes} ·
+      <span>${formatDate(m.transacted_at)} · ${canOpenTransactions ? transactionAnchor(m.transaction_id, typeLabels[m.type] ?? m.type) : (typeLabels[m.type] ?? m.type)}${who} · cantidad ${m.quantity}${returned}${notes} ·
         <span class="badge">${movementStatusLabels[m.status] ?? m.status}</span></span>
       ${canReturn ? `<button type="button" class="btn btn-secondary btn-small" data-return="${m.id}">Registrar devolución</button>` : ''}
     </div>

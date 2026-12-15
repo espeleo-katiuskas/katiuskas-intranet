@@ -4,6 +4,7 @@
 // "Mostrar" filter picks what is still to do. An admin changes a license from its row ("Tramitación",
 // "Pago"), and from the row of a person records their due ("Cuota") or adds a license ("+ Licencia").
 import { apiFetch, escapeHtml, formatCurrency, formatDate, showError } from './api.js';
+import { transactionAnchor } from './account-tree.js';
 import { openDueDialog } from './due-dialog.js';
 import './due-fees.js';
 import { openAddLicenseDialog } from './license-add-dialog.js';
@@ -35,7 +36,7 @@ function owes(p) {
 function dueCell(p) {
   if (p.due === 'paid') {
     if (p.free) return 'Exenta';
-    return p.paidAt ? formatDate(p.paidAt) : 'Pagada';
+    return transactionAnchor(p.transactionId, p.paidAt ? formatDate(p.paidAt) : 'Pagada');
   }
   if (p.due !== 'owed') return '—';
   if (p.fee === 0) return '<span class="badge">Sin cuota</span>';
@@ -43,7 +44,9 @@ function dueCell(p) {
 }
 
 function licensePayment(l) {
-  if (l.paid) return l.paid_on ? formatDate(l.paid_on) : 'Pagada';
+  if (l.paid) {
+    return transactionAnchor(l.transaction_id, l.paid_on ? formatDate(l.paid_on) : 'Pagada');
+  }
   if (l.price == null) return '—';
   return `<span class="badge">Por pagar</span> ${escapeHtml(formatCurrency(l.price))}`;
 }
@@ -120,7 +123,12 @@ function merge(dues, list) {
     return byLogin.get(login);
   };
   for (const d of dues.paid.filter((x) => members.has(x.user_login))) {
-    Object.assign(get(d.user_login), { due: 'paid', paidAt: d.paid_at, free: !d.transaction_id });
+    Object.assign(get(d.user_login), {
+      due: 'paid',
+      paidAt: d.paid_at,
+      free: !d.transaction_id,
+      transactionId: d.transaction_id,
+    });
   }
   for (const u of dues.unpaid) Object.assign(get(u.user_login), { due: 'owed', fee: u.amount });
   for (const l of list.filter((x) => members.has(x.user_login))) {

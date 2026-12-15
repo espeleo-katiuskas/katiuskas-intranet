@@ -10,6 +10,7 @@ import {
   showError,
   showFeedback,
 } from './api.js';
+import { transactionAnchor } from './account-tree.js';
 import { initModal, openModal } from './modal.js';
 import {
   accountOptions,
@@ -109,7 +110,7 @@ export async function openLicenseDialog(license, { who = '', onSaved } = {}) {
 
   const priced = license.price != null;
   q('[data-payment-state]').innerHTML = license.paid
-    ? `Pagada${license.paid_on ? ` el ${escapeHtml(formatDate(license.paid_on))}` : ''}${priced ? ` (${escapeHtml(formatCurrency(license.price))})` : ''}. Quitar el pago deja la transacción en Contabilidad, que se puede borrar allí.`
+    ? `${transactionAnchor(license.transaction_id, 'Pagada')}${license.paid_on ? ` el ${escapeHtml(formatDate(license.paid_on))}` : ''}${priced ? ` (${escapeHtml(formatCurrency(license.price))})` : ''}. Quitar el pago deja la transacción en Contabilidad, que se puede borrar allí.`
     : priced
       ? `Por pagar: <strong>${escapeHtml(formatCurrency(license.price))}</strong>.`
       : 'Esta licencia no tiene precio: el club no la cobra.';

@@ -2479,6 +2479,15 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
   its descendants' entries, so the link may use the group's id.
 - Nothing is asked of the API for this: the transaction is found by paging through
   `GET /accounts/{id}/transactions`, so a very old one in a long ledger takes several requests.
+- **From the pages that show an income.** They only know the transaction, not an account, so they
+  link to `/cuenta?transaction=<id>` (`transactionPageLink`, `transactionAnchor` in
+  `account-tree.js`): without an `id` the page reads `GET /transactions/{id}`, takes the first
+  entry's account and replaces the address with `transactionLink` of it. It is a link on the
+  date of the payment in `/cuotas` (the due and each license), on "Pagada" in the license dialog,
+  on the date of each payment in the "Pagos" of a distribution, on the type ("Venta", "Alquiler") of
+  a material movement (in `/material` and in `/socio`), and a "Transacción" button on the due
+  and the license of the history on `/socio`. Only admin, board and money open the accounting, so
+  `/material`, which others see, shows it only to them.
 - The same `revealTransaction` runs after saving. A **new** transaction is revealed (the list
   starts again from the top, and the row is centered and open wherever its date puts it; a search
   or dates that would hide it are cleared). An **edited** one whose date did not change leaves the

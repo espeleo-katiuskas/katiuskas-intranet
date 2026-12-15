@@ -6,6 +6,7 @@ import {
   showError,
   showNotFound,
 } from './api.js';
+import { transactionAnchor } from './account-tree.js';
 import { compactNumbers, formatDateTime } from './distribution-common.js';
 
 // Every payment marked in one distribution, newest first, with what it had collected after each
@@ -37,7 +38,7 @@ export async function initPayments({ base }) {
 
   function row(e) {
     return `<tr>
-    <td class="nowrap">${escapeHtml(formatDateTime(e.occurred_at))}</td>
+    <td class="nowrap">${transactionAnchor(e.transaction_id, escapeHtml(formatDateTime(e.occurred_at)))}</td>
     <td>${escapeHtml(e.recorded_by_name)}</td>
     <td>${what(e)}</td>
     <td><a href="/socio?login=${encodeURIComponent(e.paid_by_login)}">${escapeHtml(e.paid_by_name)}</a></td>

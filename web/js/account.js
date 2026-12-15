@@ -8,6 +8,7 @@ import {
   queryId,
   showNotFound,
   stopAsNotFound,
+  isNotFound,
   hasAnyRole,
   personPickerLabeler,
   renderPickerOptions,
@@ -47,6 +48,20 @@ if (!canWrite) document.getElementById('toggle-new-transaction').hidden = true;
 // on elements that, for them, were never rendered in the first place).
 const isRealAdmin = hasAnyRole(viewer, ['admin']);
 
+// `/cuenta?transaction=<id>` is the link the pages use when they only know the transaction (see
+// `transactionPageLink`): it goes to the page of one of its accounts, open on that transaction.
+const linkedTransaction = queryId('transaction');
+if (queryId() === null && linkedTransaction !== null) {
+  try {
+    const found = await apiFetch(`/transactions/${linkedTransaction}`);
+    if (found.entries.length) {
+      location.replace(transactionLink(found.entries[0].account_id, linkedTransaction));
+      await new Promise(() => {}); // the page is leaving
+    }
+  } catch (err) {
+    if (!isNotFound(err)) showError(accountingErrorText(err));
+  }
+}
 const accountId = queryId();
 if (accountId === null) await stopAsNotFound();
 

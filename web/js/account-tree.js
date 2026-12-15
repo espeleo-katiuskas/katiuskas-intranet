@@ -101,7 +101,23 @@ function transactionLink(accountId, transactionId) {
   return `/cuenta?id=${accountId}#transaccion-${transactionId}`;
 }
 
+// The address that takes to a transaction when only its id is known (the payment of a due, a
+// license, a distribution or a sale of material): `/cuenta` finds an account that has it and goes
+// to `transactionLink`. Only admin, board and money can open the accounting, so the pages that
+// anyone else sees must not show it.
+function transactionPageLink(transactionId) {
+  return `/cuenta?transaction=${transactionId}`;
+}
+
+// An <a> to a transaction around already-escaped `html`, or just the html if there is none.
+function transactionAnchor(transactionId, html) {
+  if (transactionId == null) return html;
+  return `<a href="${transactionPageLink(transactionId)}" title="Ver la transacción en Contabilidad">${html}</a>`;
+}
+
 export {
+  transactionPageLink,
+  transactionAnchor,
   transactionLink,
   accountingErrorText,
   childrenByParent,
