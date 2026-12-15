@@ -2837,15 +2837,16 @@ it — see [Accounting](backend-internals.md#accounting)).
 #### The due dialog (`due-dialog.js`)
 
 - "Cuota" records the due and, in the same request, its payment in the accounting (`POST
-  /users/{login}/dues` with `account_id`, `amount`, `occurred_on`). It first asks
-  `GET /users/{login}/due-fee?year=` and says "Tiene N años en 2026: la cuota habitual es de
-  50,00 €", proposing that amount, which can be changed when this one is different (for example,
-  paid after the first quarter); what is paid is the amount of the dialog, not the band's. The
-  asset account is remembered between uses (the list is the same as the license payment's,
-  `payment-accounts.js`), and the income account is asked only when several accept dues. With an
-  amount of 0 (a child) the date and accounts are hidden and the button says "Apuntar sin cobro":
-  the due is recorded with no payment. With no age band for the person it says so and the amount
-  has to be typed.
+  /users/{login}/dues` with `account_id`, `amount`, `occurred_on`). It first asks `GET
+  /users/{login}/due-fee?year=` and says "Cumplirá N años en 2026: la cuota habitual es de 50,00 €"
+  ("Cumplió" for a past year, "Ha cumplido" once this year's birthday has come: `ageVerb` in
+  `age-verb.js`, shared with the dialog that adds a license), proposing that amount, which can be
+  changed when this one is different (for example, paid after the first quarter); what is paid is
+  the amount of the dialog, not the band's. The asset account is remembered between uses (the list
+  is the same as the license payment's, `payment-accounts.js`), and the income account is asked only
+  when several accept dues. With an amount of 0 (a child) the date and accounts are hidden and the
+  button says "Apuntar sin cobro": the due is recorded with no payment. With no age band for the
+  person it says so and the amount has to be typed.
 
 #### The dialog that adds a license (`license-add-dialog.js`)
 

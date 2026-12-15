@@ -5,6 +5,7 @@
 // the annual due of the year can have one. Processing it and delivering it are done afterwards
 // (`license-dialogs.js`). A license of any other type is one somebody got elsewhere: it is only
 // recorded, already done and with no price. The dialog is built the first time it is opened.
+import { ageVerb } from './age-verb.js';
 import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from './api.js';
 import { initModal, openModal } from './modal.js';
 import {
@@ -128,17 +129,6 @@ function managedOf(year) {
   );
 }
 
-// "cumplió" for a year before this one, "cumplirá" for a later one or this one if the birthday has
-// not come yet, "ha cumplido" for this one once it has come (or it is today).
-function ageVerb(year) {
-  const today = new Date();
-  const thisYear = today.getFullYear();
-  if (year < thisYear) return 'cumplió';
-  if (year > thisYear) return 'cumplirá';
-  const todayMonthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  return state.birthMonthDay > todayMonthDay ? 'cumplirá' : 'ha cumplido';
-}
-
 // Offers only the types that fit: for the person's age, and, if they already have a license of the
 // club that year, those the club does not process (somebody's own, from elsewhere) and the ones
 // that extend it. The chosen one stays if it is still among them.
@@ -163,7 +153,7 @@ function fillTypes() {
   const notes = [];
   if (state.birthYear != null && year) {
     notes.push(
-      `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que ${ageVerb(year)} en ${year}.`,
+      `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que ${ageVerb(year, state.birthMonthDay)} en ${year}.`,
     );
   }
   if (!upToDate) {

@@ -4,6 +4,7 @@
 // the person turns that year (`GET /users/{login}/due-fee`) and can be changed; an amount of 0, as
 // for a child, is recorded with no payment at all. For a person with no membership yet it also
 // starts one, on the day of the payment. The dialog is built the first time it is opened.
+import { ageVerb } from './age-verb.js';
 import { apiFetch, formatCurrency, showError, showFeedback } from './api.js';
 import { initModal, openModal } from './modal.js';
 import {
@@ -73,10 +74,13 @@ export async function openDueDialog({ login, who, year, onSaved }) {
   const save = dialog.querySelector('[data-save]');
   let found;
   let fee;
+  let person;
   try {
-    [found, fee] = await Promise.all([
+    [found, fee, person] = await Promise.all([
       loadPaymentAccounts(),
       apiFetch(`/users/${encodeURIComponent(login)}/due-fee?year=${year}`),
+      // The birthday tells whether the age is reached already; the line reads without it too.
+      apiFetch(`/users/${encodeURIComponent(login)}`).catch(() => null),
     ]);
   } catch (err) {
     showError(err.message);
@@ -88,10 +92,12 @@ export async function openDueDialog({ login, who, year, onSaved }) {
   );
   dialog.querySelector('#due-income').innerHTML = accountOptions(found.dues);
   dialog.querySelector('#due-amount').value = fee.amount ?? '';
+  const verb = ageVerb(year, person?.birth_date?.slice(5, 10) ?? null);
+  const reached = `${verb[0].toUpperCase()}${verb.slice(1)} ${fee.age} años en ${year}`;
   dialog.querySelector('[data-fee]').textContent =
     fee.amount == null
-      ? `Tiene ${fee.age} años en ${year} y ninguna franja de edad tiene cuota: indica el importe.`
-      : `Tiene ${fee.age} años en ${year}: la cuota habitual es de ${formatCurrency(fee.amount)}.`;
+      ? `${reached} y ninguna franja de edad tiene cuota: indica el importe.`
+      : `${reached}: la cuota habitual es de ${formatCurrency(fee.amount)}.`;
   dialog.querySelector('#due-date').value = new Date().toLocaleDateString('sv-SE');
   const hint = dialog.querySelector('[data-hint]');
   syncFree();
