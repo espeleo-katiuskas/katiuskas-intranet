@@ -16,6 +16,7 @@ import {
 import { initPage } from './layout.js';
 import {
   accountingErrorText,
+  transactionLink,
   accountTypes,
   flattenAccountTree,
   shownAccounts,
@@ -856,7 +857,7 @@ function renderEntryDetail(transaction, entryAccountId, files = []) {
       .map((e) => {
         const account = allAccounts.find((a) => a.id === e.account_id);
         const name = account ? account.name : `Cuenta #${e.account_id}`;
-        return `<li><a href="/cuenta?id=${e.account_id}">${escapeHtml(name)}</a><span class="balance-cell">${signedCurrency(e.amount)}</span></li>`;
+        return `<li><a href="${transactionLink(e.account_id, transaction.id)}">${escapeHtml(name)}</a><span class="balance-cell">${signedCurrency(e.amount)}</span></li>`;
       })
       .join('');
     html += `<div class="entry-detail-title">Otras cuentas de esta transacción (+ entra, − sale)</div><ul class="entry-detail-list">${items}</ul>`;

@@ -2486,8 +2486,8 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
   It starts under "Descripción" (an empty first cell), with no line between the two and the same
   background, so it reads as the continuation of the row above rather than as another row.
 - It lists the transaction's *other* accounts: each name (just the name, no code — the code only
-  appears in the page's own header) links to that account's own ledger, with the amount it gained
-  (`+`) or lost (`−`; `signedCurrency`).
+  appears in the page's own header) links to that same transaction in that account's ledger
+  (`transactionLink`, see above), with the amount it gained (`+`) or lost (`−`; `signedCurrency`).
 - The data is fetched with `GET /transactions/{id}` the first time (the listing only ever carries
   this account's own side, see `AccountEntry`) and resolved to names from `allAccounts`, which the
   page already has. It works for transactions of any number of entries.
