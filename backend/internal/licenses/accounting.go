@@ -113,6 +113,28 @@ func (r *Repository) RecordPayment(ctx context.Context, id int64, in RecordPayme
 	return r.GetByID(ctx, id)
 }
 
+// CreateWithPayment creates a license and records its payment, in one database transaction: if the
+// payment cannot be recorded, the license is not created either.
+func (r *Repository) CreateWithPayment(ctx context.Context, in CreateInput) (License, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return License{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	inTx := &Repository{pool: tx}
+	l, err := inTx.Create(ctx, in)
+	if err != nil {
+		return License{}, err
+	}
+	if l, err = inTx.RecordPayment(ctx, l.ID, *in.Payment); err != nil {
+		return License{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return License{}, err
+	}
+	return l, nil
+}
+
 // licenseIncomeAccount is the account the income of a license goes to: the one named, which has to
 // accept licenses, or the only one that does.
 func licenseIncomeAccount(ctx context.Context, tx pgx.Tx, named *int64) (int64, error) {

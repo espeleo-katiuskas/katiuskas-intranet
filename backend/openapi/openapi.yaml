@@ -1126,14 +1126,11 @@ paths:
         isn't something the caller sets. license_type_id must reference
         an entry from GET /license-types; other_detail is required when
         that entry is the catalog's "Otra" escape hatch (is_other) and
-        forbidden otherwise. transaction_id is optional: when given it
-        must name the transaction that recorded the payment for this
-        license (see POST /transactions), and that transaction must also
-        have an entry on an account marked allows_licenses (see PUT
-        /accounts/{id}); leave it out for a license the club didn't
-        collect (someone federated elsewhere). Afterwards it is changed
-        only through PUT/DELETE /licenses/{id}/payment (PUT /licenses/{id}
-        has no transaction_id of its own).
+        forbidden otherwise. A license of a type the club processes is
+        entered paid (see below); for one the club didn't collect
+        (someone federated elsewhere) there is no payment. The payment is
+        changed afterwards only through PUT/DELETE /licenses/{id}/payment
+        (PUT /licenses/{id} has no transaction_id of its own).
 
 
         A person has one license per year of those the club processes
@@ -1144,12 +1141,21 @@ paths:
         that can extend its type (LicenseType.extendable_from). Licenses of
         any other type are not limited: there may be any number in a year,
         and none is an extension.
-        For a type the club processes (can_process) the license starts as
-        a request: price is the type's price for year (an extension costs
-        the difference with the price, that year, of the type it extends,
-        unless the request sets price), and it is neither processed nor delivered
-        until PUT /licenses/{id}/progress says so (processed_on and
-        delivered_on may also be given here for one already done). For
+        For a type the club processes (can_process) price is the type's
+        price for year (an extension costs the difference with the price,
+        that year, of the type it extends, unless the request sets price)
+        and the license is entered paid, and only for somebody who has the
+        annual due of year (due_not_paid): either transaction_id names the
+        transaction that recorded the payment (see POST /transactions; it
+        must have an entry on an account marked allows_licenses), or
+        account_id, the asset account the money went into, makes the API
+        record the payment in the same database transaction (a transaction
+        dated occurred_on, today if left out, with the price going into
+        that account and out of the income account that accepts licenses;
+        income_account_id says which when several do). One of the two is
+        required (payment_required). The license is neither processed nor
+        delivered until PUT /licenses/{id}/progress says so (processed_on
+        and delivered_on may also be given here for one already done). For
         any other type nothing is owed (price is null and may not be
         sent) and the license is recorded as processed and delivered on
         issued_date.
@@ -1168,7 +1174,10 @@ paths:
                 other_detail: { type: string, nullable: true }
                 issued_date: { type: string, format: date }
                 year: { type: integer, description: The calendar year this license covers. }
-                transaction_id: { type: integer, description: The transaction that recorded the payment for this license. Optional — omit it for a license not paid through the club. }
+                transaction_id: { type: integer, description: The transaction that recorded the payment for this license. Instead of account_id; omit both for a type the club does not process. }
+                account_id: { type: integer, description: The asset account the money went into; the API records the payment. Instead of transaction_id. }
+                income_account_id: { type: integer, nullable: true, description: "The income account that accepts licenses, when several do." }
+                occurred_on: { type: string, format: date, nullable: true, description: Date of the payment recorded with account_id; today by default. }
                 extends_license_id: { type: integer, nullable: true, description: The license of the same person and year this one extends. }
                 price: { type: number, nullable: true, description: Overrides the price worked out from the catalog. Only for a type the club processes. }
                 processed_on: { type: string, format: date, nullable: true }
@@ -1190,7 +1199,9 @@ paths:
             invalid_extension (extends_license_id is not a license of this
             person and year), invalid_price, price_not_allowed (a price for a
             type the club does not process) or invalid_date (processed_on
-            or delivered_on).
+            or delivered_on or occurred_on), payment_required (a license of
+            the club with neither transaction_id nor account_id), unknown_account
+            or account_not_asset.
         "403": { description: Only admin can assign a license. }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
@@ -1205,7 +1216,10 @@ paths:
             no_price_for_year (the club processes the type but has set no
             price for that year) or age_out_of_range (the person's age in
             year, the year minus the year of birth, is outside the ages of
-            the type).
+            the type), due_not_paid (the person has no annual due for
+            year), nothing_to_pay (a payment for a license with no price),
+            no_license_account, income_account_required or
+            account_has_children.
 
   /licenses/{id}:
     put:
@@ -1290,7 +1304,8 @@ paths:
       summary: Record when a license was processed and delivered
       description: >
         Admin-only. Replaces both dates; null means not yet, so clearing one
-        is sending null. A license is not delivered before it is processed.
+        is sending null. A license is not delivered before it is processed,
+        and one with a price is not processed before it is paid.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -1312,7 +1327,7 @@ paths:
         "400": { description: "invalid_id, invalid_body or invalid_date." }
         "403": { description: Only admin. }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: delivered_not_processed. }
+        "409": { description: delivered_not_processed or license_not_paid. }
 
   /licenses/{id}/payment:
     put:

@@ -346,16 +346,24 @@ Directiva).
 - **POST** `/users/{login}/licenses` — *Admin*. Assigns a license. Only to someone who was a member
   at some point of its year.
   A person has one license per year of those the club processes (`can_process`); another one has to
-  be an extension of it. The others are not limited. For a type the club processes the license is a
-  request (price of the type for its year, not processed or delivered); for any other it is recorded
-  as done and with no price. The type may limit the age (the year of the license minus the year of
-  birth). See "Licenses" in `architecture.md`.
+  be an extension of it. The others are not limited. A license of a type the club processes is
+  entered **paid**, at the price of the type for its year, and only for somebody who has paid the
+  annual due of that year (`due_not_paid`): the body gives either `transaction_id` (a payment
+  already in the accounting) or `account_id` (the asset account the money goes into; with
+  `income_account_id` if several accept licenses, and `occurred_on`, today by default), which
+  records the payment in the accounting in the same database transaction. It is neither processed
+  nor delivered until `PUT /licenses/{id}/progress` says so. A license of any other type is
+  recorded as done and with no price, and takes no payment. The type may limit the age (the year
+  of the license minus the year of birth). See "Licenses" in `architecture.md`.
   - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`, `transaction_id`,
-    `extends_license_id`, `price`, `processed_on`, `delivered_on`
+    `account_id`, `income_account_id`, `occurred_on`, `extends_license_id`, `price`,
+    `processed_on`, `delivered_on`
   - returns: 201 `License`
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `invalid_license_type`,
     `invalid_other_detail`, `unknown_transaction`, `invalid_extension`, `invalid_price`,
-    `price_not_allowed`; 409 `not_active_member`, `transaction_not_for_licenses`,
+    `price_not_allowed`, `payment_required`, `unknown_account`, `account_not_asset`;
+    409 `due_not_paid`, `nothing_to_pay`, `no_license_account`, `income_account_required`,
+    `account_has_children`, `not_active_member`, `transaction_not_for_licenses`,
     `license_in_year`, `extended_not_processed`, `already_extended`, `not_an_extension`,
     `delivered_not_processed`, `no_price_for_year`, `age_out_of_range`
 - **PUT** `/licenses/{id}` — *Admin*. Corrects a license.
@@ -372,11 +380,11 @@ Directiva).
   - returns: 200 `[License]`
   - errors: 400 `invalid_year`, `invalid_pending`
 - **PUT** `/licenses/{id}/progress` — *Admin*. Records when it was processed and delivered
-  (null = not yet; both are replaced).
+  (null = not yet; both are replaced). A license with a price is not processed before it is paid.
   - body: `processed_on`, `delivered_on`
   - returns: 200 `License`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_date`; 404 `not_found`;
-    409 `delivered_not_processed`
+    409 `delivered_not_processed`, `license_not_paid`
 - **PUT** `/licenses/{id}/payment` — *Admin*. Records the payment, in one of two ways. With
   `transaction_id` it ties the license to a transaction already in the accounting (it needs an
   entry on an `allows_licenses` account). With `account_id`, the asset account the money went

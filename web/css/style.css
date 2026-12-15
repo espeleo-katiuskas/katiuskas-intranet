@@ -2867,3 +2867,6 @@ html.map-is-expanded {
 .row-actions div + div {
   margin-top: 0.3rem;
 }
+
+/* The payment fields of the "+ Licencia" dialog, a grid of their own under the first one. */
+#al-payment { margin-top: 12px; }

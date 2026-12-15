@@ -131,6 +131,9 @@ type CreateInput struct {
 	// default). Only for
 	// a type the club processes.
 	Price *float64
+	// Payment, instead of TransactionID, records the payment in the accounting
+	// while the license is created (see Service.Create).
+	Payment *RecordPaymentInput
 	// ProcessedOn and DeliveredOn record a license that is already
 	// processed or delivered when it is entered.
 	ProcessedOn *time.Time

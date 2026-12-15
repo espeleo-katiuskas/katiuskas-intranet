@@ -105,6 +105,11 @@ const texts = {
   self_extension: 'Un tipo de licencia no puede ser ampliación de sí mismo.',
   delivered_not_processed: 'Una licencia no se puede entregar antes de tramitarla.',
   license_already_paid: 'Esta licencia ya está pagada: quita antes el pago.',
+  due_not_paid:
+    'La persona no ha pagado la cuota de ese año: apunta antes su cuota para poder pagar una licencia del club.',
+  payment_required:
+    'Una licencia del club se guarda pagada: indica la cuenta en la que se ingresa.',
+  license_not_paid: 'La licencia no se puede tramitar hasta que esté pagada.',
   no_license_account:
     'No hay ninguna cuenta de ingresos marcada para licencias (se marca al editar la cuenta, en Contabilidad).',
   income_account_required:

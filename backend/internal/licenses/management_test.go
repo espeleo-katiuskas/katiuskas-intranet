@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,9 +25,11 @@ type mgmt struct {
 	svc    *licenses.Service
 	tx     pgx.Tx
 	person testutil.TestUser
+	cash   int64 // the asset account the licenses are paid into
 }
 
-// newMgmt makes a service and a person who is a member, with the club
+// newMgmt makes a service and a person who is a member and has paid the dues of 2025 to 2027
+// (they are up to date), with the club
 // processing A BASICA (30 €), B PLUS (80 €) and B BASICA (50 €) in 2026 (5 € less in 2025).
 func newMgmt(t *testing.T) mgmt {
 	t.Helper()
@@ -38,6 +41,12 @@ func newMgmt(t *testing.T) mgmt {
 	if _, err := membershipsService.Create(ctx, memberships.CreateInput{UserID: person.ID, StartDate: date("2020-01-01")}); err != nil {
 		t.Fatalf("create membership: %v", err)
 	}
+	for _, year := range []int{2025, 2026, 2027} {
+		if _, err := memberships.NewRepository(tx).CreateDue(ctx, memberships.CreateDueInput{UserID: person.ID, Year: year, TransactionID: testutil.InsertTransactionOn(t, tx, true, false)}); err != nil {
+			t.Fatalf("create due %d: %v", year, err)
+		}
+	}
+	cash, _ := testutil.LicenseAccounts(t, tx)
 	for name, p := range map[string]float64{"A BASICA": 30, "B PLUS": 80, "B BASICA": 50} {
 		lt, err := svc.GetType(ctx, testutil.LicenseTypeID(t, tx, name))
 		if err != nil {
@@ -52,15 +61,37 @@ func newMgmt(t *testing.T) mgmt {
 			}
 		}
 	}
-	return mgmt{svc: svc, tx: tx, person: person}
+	return mgmt{svc: svc, tx: tx, person: person, cash: cash}
 }
 
+// clubTypes are the types newMgmt makes the club process, which are entered with their payment.
+var clubTypes = []string{"A BASICA", "B PLUS", "B BASICA"}
+
+// request enters a license for 2026, paying it into the cash account if the club processes the type.
 func (m mgmt) request(t *testing.T, typeName string, extends *int64) (licenses.License, error) {
 	t.Helper()
-	return m.svc.Create(context.Background(), licenses.CreateInput{
+	in := licenses.CreateInput{
 		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, typeName),
 		IssuedDate: date("2026-02-01"), Year: 2026, ExtendsLicenseID: extends,
-	})
+	}
+	if slices.Contains(clubTypes, typeName) {
+		in.Payment = &licenses.RecordPaymentInput{AccountID: m.cash}
+	}
+	return m.svc.Create(context.Background(), in)
+}
+
+// unpaidRequest is a license of the club whose payment has been taken back: the state of the ones
+// that were requested before the club began to take them paid.
+func (m mgmt) unpaidRequest(t *testing.T, typeName string) licenses.License {
+	t.Helper()
+	l, err := m.request(t, typeName, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err = m.svc.SetPayment(context.Background(), l.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 func (m mgmt) processed(t *testing.T, id int64) {
@@ -102,19 +133,73 @@ func TestSeededExtensionsGoToALargerZoneOrCoverageWithinTheSameAgeBand(t *testin
 	}
 }
 
-func TestARequestForAProcessableTypeStartsPendingWithTheTypesPrice(t *testing.T) {
+func TestALicenseOfTheClubIsEnteredPaidWithTheTypesPriceAndPendingProcessing(t *testing.T) {
 	m := newMgmt(t)
 	l, err := m.request(t, "A BASICA", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Price == nil || *l.Price != 30 || l.Paid || l.ProcessedOn != nil || l.DeliveredOn != nil {
-		t.Errorf("unexpected request: price=%v paid=%v processed=%v delivered=%v", l.Price, l.Paid, l.ProcessedOn, l.DeliveredOn)
+	if l.Price == nil || *l.Price != 30 || !l.Paid || l.TransactionID == nil || l.ProcessedOn != nil || l.DeliveredOn != nil {
+		t.Errorf("unexpected license: price=%v paid=%v processed=%v delivered=%v", l.Price, l.Paid, l.ProcessedOn, l.DeliveredOn)
 	}
-	// Still being requested: not federated yet.
+	// Paid but not processed yet: not federated.
 	cur, err := m.svc.CurrentByUser(context.Background(), m.person.ID)
 	if err != nil || cur != nil {
-		t.Errorf("expected nobody federated by a pending request, got %v, %v", cur, err)
+		t.Errorf("expected nobody federated by a license still to process, got %v, %v", cur, err)
+	}
+}
+
+func TestALicenseOfTheClubNeedsItsPaymentAndTheAnnualDue(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	in := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "A BASICA"),
+		IssuedDate: date("2026-02-01"), Year: 2026}
+	if _, err := m.svc.Create(ctx, in); !errors.Is(err, licenses.ErrPaymentRequired) {
+		t.Errorf("without a payment: expected ErrPaymentRequired, got %v", err)
+	}
+	// A payment that cannot be recorded leaves no license behind.
+	in.Payment = &licenses.RecordPaymentInput{AccountID: 999999999}
+	if _, err := m.svc.Create(ctx, in); !errors.Is(err, licenses.ErrUnknownAccount) {
+		t.Errorf("expected ErrUnknownAccount, got %v", err)
+	}
+	if list, _ := m.svc.ListByUser(ctx, m.person.ID); len(list) != 0 {
+		t.Errorf("a failed payment must not leave the license: %+v", list)
+	}
+	// A payment for a license that costs nothing makes no sense.
+	free := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
+		IssuedDate: date("2026-02-01"), Year: 2026, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
+	if _, err := m.svc.Create(ctx, free); !errors.Is(err, licenses.ErrNothingToPay) {
+		t.Errorf("expected ErrNothingToPay, got %v", err)
+	}
+	// Nor is it taken from somebody who has not paid the annual due of the year.
+	in.Payment = &licenses.RecordPaymentInput{AccountID: m.cash}
+	in.Year = 2024
+	if _, err := m.svc.SetPrice(ctx, in.LicenseTypeID, 2024, price(25)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.svc.Create(ctx, in); !errors.Is(err, licenses.ErrDueNotPaid) {
+		t.Errorf("expected ErrDueNotPaid, got %v", err)
+	}
+	// The ones of other federations are only recorded, due or not.
+	free.Payment, free.Year = nil, 2024
+	if _, err := m.svc.Create(ctx, free); err != nil {
+		t.Errorf("a license of another federation needs no due: %v", err)
+	}
+}
+
+func TestALicenseCannotBeProcessedBeforeItIsPaid(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	l := m.unpaidRequest(t, "A BASICA")
+	day := date("2026-03-01")
+	if _, err := m.svc.SetProgress(ctx, l.ID, &day, nil); !errors.Is(err, licenses.ErrNotPaid) {
+		t.Errorf("expected ErrNotPaid, got %v", err)
+	}
+	if _, err := m.svc.RecordPayment(ctx, l.ID, licenses.RecordPaymentInput{AccountID: m.cash}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.svc.SetProgress(ctx, l.ID, &day, nil); err != nil || got.ProcessedOn == nil {
+		t.Errorf("once paid it can be processed: %v, %+v", err, got)
 	}
 }
 
@@ -231,8 +316,8 @@ func TestAnExtensionCostsTheDifferenceAndFollowsTheRules(t *testing.T) {
 func TestProgressAndPayment(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
-	l, err := m.request(t, "A BASICA", nil)
-	if err != nil {
+	l := m.unpaidRequest(t, "A BASICA")
+	if _, err := m.svc.SetPayment(ctx, l.ID, new(testutil.InsertTransactionOn(t, m.tx, false, true))); err != nil {
 		t.Fatal(err)
 	}
 	day := date("2026-03-01")
@@ -271,10 +356,7 @@ func TestProgressAndPayment(t *testing.T) {
 func TestRecordPaymentWritesTheTransaction(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
-	l, err := m.request(t, "A BASICA", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := m.unpaidRequest(t, "A BASICA")
 	cash, income := testutil.LicenseAccounts(t, m.tx)
 	when := date("2026-12-10")
 
@@ -306,10 +388,7 @@ func TestRecordPaymentWritesTheTransaction(t *testing.T) {
 func TestRecordPaymentAccountRules(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
-	l, err := m.request(t, "A BASICA", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := m.unpaidRequest(t, "A BASICA")
 	free, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
 		IssuedDate: date("2025-02-01"), Year: 2025})
 	if err != nil {
@@ -344,12 +423,13 @@ func TestRecordPaymentAccountRules(t *testing.T) {
 
 func TestRecordPaymentWithNoLicenseAccount(t *testing.T) {
 	m := newMgmt(t)
-	l, err := m.request(t, "A BASICA", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := m.unpaidRequest(t, "A BASICA")
 	var cash int64
 	if err := m.tx.QueryRow(context.Background(), `INSERT INTO accounts (name, code, type, position) VALUES ('C','TEST-CASH-ONLY','asset',1) RETURNING id`).Scan(&cash); err != nil {
+		t.Fatal(err)
+	}
+	// No account accepts licenses now.
+	if _, err := m.tx.Exec(context.Background(), `UPDATE accounts SET allows_licenses = false`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.svc.RecordPayment(context.Background(), l.ID, licenses.RecordPaymentInput{AccountID: cash}); !errors.Is(err, licenses.ErrNoLicenseAccount) {
@@ -392,7 +472,8 @@ func TestPricesAreSetForEachYear(t *testing.T) {
 	if _, err := m.svc.SetPrice(ctx, id, 2027, price(40)); err != nil {
 		t.Fatal(err)
 	}
-	l, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027})
+	l, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027,
+		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}})
 	if err != nil || l.Price == nil || *l.Price != 40 {
 		t.Errorf("expected the 2027 price, got %+v, %v", l, err)
 	}
@@ -511,8 +592,23 @@ func TestHandlerManagement(t *testing.T) {
 		t.Fatalf("set price: %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", person.Login), admin,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026})
+	licensesPath := fmt.Sprintf("/api/v1/users/%s/licenses", person.Login)
+	newLicense := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026}
+	// The club takes a license from somebody who has paid the annual due, and paid for it.
+	if rec := doRequest(mux, http.MethodPost, licensesPath, admin, newLicense); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "due_not_paid") {
+		t.Errorf("expected 409 due_not_paid, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := memberships.NewRepository(tx).CreateDue(ctx, memberships.CreateDueInput{UserID: person.ID, Year: 2026, TransactionID: testutil.InsertTransactionOn(t, tx, true, false)}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doRequest(mux, http.MethodPost, licensesPath, admin, newLicense); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "payment_required") {
+		t.Errorf("expected 400 payment_required, got %d: %s", rec.Code, rec.Body.String())
+	}
+	cash, _ := testutil.LicenseAccounts(t, tx)
+	newLicense["account_id"], newLicense["occurred_on"] = cash, "2026-01-02"
+	rec := doRequest(mux, http.MethodPost, licensesPath, admin, newLicense)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
 	}
@@ -523,11 +619,10 @@ func TestHandlerManagement(t *testing.T) {
 		ProcessedOn *string `json:"processed_on"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &l)
-	if l.Price != 30 || l.Paid || l.ProcessedOn != nil {
-		t.Errorf("unexpected request %+v", l)
+	if l.Price != 30 || !l.Paid || l.ProcessedOn != nil {
+		t.Errorf("unexpected license %+v", l)
 	}
-	again := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", person.Login), admin,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026})
+	again := doRequest(mux, http.MethodPost, licensesPath, admin, newLicense)
 	if again.Code != http.StatusConflict {
 		t.Errorf("expected 409 license_in_year, got %d: %s", again.Code, again.Body.String())
 	}
@@ -550,8 +645,8 @@ func TestHandlerManagement(t *testing.T) {
 	if got := list(board, "?pending=delivery"); got != 0 {
 		t.Errorf("expected none pending delivery, got %d", got)
 	}
-	if got := list(board, "?pending=payment"); got != 1 {
-		t.Errorf("expected 1 pending payment, got %d", got)
+	if got := list(board, "?pending=payment"); got != 0 {
+		t.Errorf("a license is entered paid: expected none pending payment, got %d", got)
 	}
 	if rec := doRequest(mux, http.MethodGet, "/api/v1/licenses?pending=bogus", board, nil); rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400, got %d", rec.Code)
@@ -578,6 +673,9 @@ func TestHandlerManagement(t *testing.T) {
 	}
 	if rec := doRequest(mux, http.MethodDelete, path+"/payment", admin, nil); rec.Code != http.StatusOK {
 		t.Errorf("unpay: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := list(board, "?pending=payment"); got != 1 {
+		t.Errorf("expected 1 pending payment after taking it back, got %d", got)
 	}
 	cash, income := testutil.LicenseAccounts(t, tx)
 	// The transaction made above for the payment has left a second account that accepts licenses.

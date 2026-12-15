@@ -1,14 +1,25 @@
-// "+ Licencia": `POST /users/{login}/licenses`, from a person's page and from a row of /cuotas. Of a
-// type the club processes it makes a request, with the price of that type for the year (an
-// extension, the difference with the license it extends); of any other type, a license somebody got
-// elsewhere, already done and with no price. Paying it, processing it and delivering it are done
-// afterwards (`license-dialogs.js`). The dialog is built the first time it is opened.
+// "+ Licencia": `POST /users/{login}/licenses`, from a person's page and from a row of /cuotas. A
+// license of a type the club processes is paid when it is entered, at the price of that type for the
+// year (an extension, the difference with the license it extends): the dialog asks for the account
+// the money goes into and the API records the payment in the accounting; only a person who has paid
+// the annual due of the year can have one. Processing it and delivering it are done afterwards
+// (`license-dialogs.js`). A license of any other type is one somebody got elsewhere: it is only
+// recorded, already done and with no price. The dialog is built the first time it is opened.
 import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from './api.js';
 import { initModal, openModal } from './modal.js';
+import {
+  accountOptions,
+  loadPaymentAccounts,
+  rememberAccount,
+  rememberedAccount,
+} from './payment-accounts.js';
+
+const LAST_ACCOUNT_KEY = 'katiuskas:license-account';
 
 let dialog = null;
-// What the open dialog works with: { login, birthYear, birthMonthDay, types, typesById, licenses,
-// onSaved }. `birthYear` is null if it is not known, and then every type is offered;
+// What the open dialog works with: { login, birthYear, birthMonthDay, dueYears, accounts, types,
+// typesById, licenses, onSaved }. `dueYears` are the years the person has paid the annual due of
+// (null if it could not be read, and then nothing is held back), `accounts` those of the payment. `birthYear` is null if it is not known, and then every type is offered;
 // `birthMonthDay` is the birthday as 'MM-DD'.
 let state = null;
 
@@ -20,9 +31,10 @@ function build() {
     <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
     <h3>Añadir licencia</h3>
     <p class="hint" data-who></p>
-    <p class="hint">Si el club tramita el tipo, queda como una solicitud con el precio de ese año, y
-      después se anotan su pago, su tramitación y su entrega. Para una licencia de otro tipo, por
-      ejemplo porque la persona se ha federado en otro sitio, solo se anota que existe.</p>
+    <p class="hint">Si el club tramita el tipo, la licencia se paga aquí, al precio de ese año, y
+      después se anotan su tramitación y su entrega; solo puede tenerla quien ha pagado la cuota de
+      ese año. Para una licencia de otro tipo, por ejemplo porque la persona se ha federado en otro
+      sitio, solo se anota que existe.</p>
     <div class="field-grid">
       <div class="field">
         <label for="al-license-type">Tipo de licencia</label>
@@ -33,7 +45,7 @@ function build() {
         <input id="al-other-detail" type="text">
       </div>
       <div class="field">
-        <label for="al-issued-date">Fecha de obtención o de solicitud</label>
+        <label for="al-issued-date">Fecha de la licencia</label>
         <input id="al-issued-date" type="date">
       </div>
       <div class="field">
@@ -43,6 +55,20 @@ function build() {
       <div class="field" id="al-extends-field" hidden>
         <label for="al-extends">Ampliación de</label>
         <select id="al-extends"></select>
+      </div>
+    </div>
+    <div class="field-grid" id="al-payment" hidden>
+      <div class="field">
+        <label for="al-account">Cuenta en la que se ingresa</label>
+        <select id="al-account"></select>
+      </div>
+      <div class="field">
+        <label for="al-paid-on">Fecha del cobro</label>
+        <input id="al-paid-on" type="date">
+      </div>
+      <div class="field" id="al-income-field" hidden>
+        <label for="al-income">Cuenta de ingresos</label>
+        <select id="al-income"></select>
       </div>
     </div>
     <p class="hint" id="al-age-hint" hidden></p>
@@ -118,8 +144,11 @@ function fillTypes() {
   const chosen = select.value;
   const year = Number(dialog.querySelector('#al-year').value);
   const managed = managedOf(year);
+  const upToDate = state.dueYears == null || state.dueYears.has(year);
   const types = typesForAge(year).filter(
-    (t) => managed.length === 0 || !t.can_process || extensionCandidates(t, year).length > 0,
+    (t) =>
+      (upToDate || !t.can_process) &&
+      (managed.length === 0 || !t.can_process || extensionCandidates(t, year).length > 0),
   );
   select.innerHTML = types
     .map((t) => {
@@ -132,6 +161,11 @@ function fillTypes() {
   if (state.birthYear != null && year) {
     notes.push(
       `Solo salen los tipos que corresponden a los ${year - state.birthYear} años que ${ageVerb(year)} en ${year}.`,
+    );
+  }
+  if (!upToDate) {
+    notes.push(
+      `No ha pagado la cuota de ${year}: hasta entonces solo se pueden anotar licencias que el club no tramita. Para una del club, apunta antes su cuota.`,
     );
   }
   if (managed.length > 0) {
@@ -188,6 +222,19 @@ function refresh() {
     }
   }
   dialog.querySelector('#al-info').textContent = info;
+
+  // A license of the club is paid now, so the payment is asked for when it has a price.
+  const price = type?.can_process ? priceOf(type, year) : null;
+  const paying = price != null;
+  dialog.querySelector('#al-payment').hidden = !paying;
+  dialog.querySelector('#al-income-field').hidden = !paying || state.accounts?.licenses.length < 2;
+  const save = dialog.querySelector('#save-add-license');
+  save.textContent = paying ? 'Pagar y guardar' : 'Guardar';
+  save.disabled = paying && (!state.accounts?.assets.length || !state.accounts?.licenses.length);
+  if (paying && state.accounts && !state.accounts.licenses.length) {
+    dialog.querySelector('#al-info').textContent +=
+      ' No hay ninguna cuenta de ingresos marcada para licencias: se marca al editar la cuenta, en Contabilidad.';
+  }
 }
 
 async function save() {
@@ -205,6 +252,10 @@ async function save() {
     return;
   }
   const extendsId = Number(dialog.querySelector('#al-extends').value) || null;
+  const paying = !dialog.querySelector('#al-payment').hidden;
+  const account = dialog.querySelector('#al-account').value;
+  if (paying) rememberAccount(LAST_ACCOUNT_KEY, account);
+  const incomeField = dialog.querySelector('#al-income-field');
   const button = dialog.querySelector('#save-add-license');
   button.disabled = true;
   try {
@@ -216,9 +267,16 @@ async function save() {
         issued_date: issuedDate,
         year,
         extends_license_id: extendsId,
+        ...(paying && {
+          account_id: Number(account),
+          income_account_id: incomeField.hidden
+            ? null
+            : Number(dialog.querySelector('#al-income').value),
+          occurred_on: dialog.querySelector('#al-paid-on').value || null,
+        }),
       }),
     });
-    showFeedback('Licencia añadida.');
+    showFeedback(paying ? 'Licencia pagada y añadida.' : 'Licencia añadida.');
     dialog.close();
     await state.onSaved?.();
   } catch (err) {
@@ -232,22 +290,21 @@ async function save() {
 // from); `year` the year the license covers by default.
 export async function openAddLicenseDialog({ login, who = '', types, licenses, year, onSaved }) {
   dialog ??= build();
-  let birthYear = null;
-  let birthMonthDay = null;
-  try {
-    const person = await apiFetch(`/users/${encodeURIComponent(login)}`);
-    const year = Number(person.birth_date?.slice(0, 4));
-    if (year > 1900) {
-      birthYear = year;
-      birthMonthDay = person.birth_date.slice(5, 10);
-    }
-  } catch {
-    // Without the birth date every type is offered, and the API checks the age anyway.
-  }
+  const encodedLogin = encodeURIComponent(login);
+  // What is read about the person and the accounts; whatever cannot be read holds nothing back,
+  // since the API checks the age, the annual due and the accounts anyway.
+  const [person, dues, accounts] = await Promise.all([
+    apiFetch(`/users/${encodedLogin}`).catch(() => null),
+    apiFetch(`/users/${encodedLogin}/dues`).catch(() => null),
+    loadPaymentAccounts().catch(() => null),
+  ]);
+  const born = Number(person?.birth_date?.slice(0, 4));
   state = {
     login,
-    birthYear,
-    birthMonthDay,
+    birthYear: born > 1900 ? born : null,
+    birthMonthDay: born > 1900 ? person.birth_date.slice(5, 10) : null,
+    dueYears: dues ? new Set(dues.map((d) => d.year)) : null,
+    accounts,
     types,
     typesById: Object.fromEntries(types.map((t) => [t.id, t])),
     licenses,
@@ -260,6 +317,12 @@ export async function openAddLicenseDialog({ login, who = '', types, licenses, y
   dialog.querySelector('#al-issued-date').value = new Date().toLocaleDateString('sv-SE');
   dialog.querySelector('#al-year').value = year;
   dialog.querySelector('#al-extends').value = '';
+  dialog.querySelector('#al-paid-on').value = new Date().toLocaleDateString('sv-SE');
+  dialog.querySelector('#al-account').innerHTML = accountOptions(
+    accounts?.assets ?? [],
+    rememberedAccount(LAST_ACCOUNT_KEY),
+  );
+  dialog.querySelector('#al-income').innerHTML = accountOptions(accounts?.licenses ?? []);
   refresh();
   openModal(dialog);
   dialog.querySelector('#al-license-type').focus();

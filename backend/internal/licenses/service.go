@@ -54,6 +54,15 @@ var (
 	// ErrNothingToPay means a payment was recorded for a license that has
 	// no price, which the club did not collect.
 	ErrNothingToPay = errors.New("the license has no price: the club did not collect it")
+	// ErrDueNotPaid means the person has no annual due for the license's year, so they are not up
+	// to date with their payments and the club does not take a license from them.
+	ErrDueNotPaid = errors.New("the person has not paid the annual due of the license's year")
+	// ErrPaymentRequired means a license of a type the club processes with a price was entered
+	// with neither its payment nor the transaction that paid it: the club only takes licenses it
+	// has been paid for.
+	ErrPaymentRequired = errors.New("a license the club processes is entered with its payment: account_id or transaction_id")
+	// ErrNotPaid means processing was recorded for a license with a price that is not paid.
+	ErrNotPaid = errors.New("a license cannot be processed before it is paid")
 	// ErrSelfExtension means a type was made an extension of itself.
 	ErrSelfExtension = errors.New("a type cannot be an extension of itself")
 )
@@ -127,10 +136,15 @@ func normalizeOtherDetail(licenseType LicenseType, otherDetail *string) (*string
 // LicenseType.ExtendableFrom). Licenses of any other type are not limited:
 // there may be any number of them in a year, and none is an extension.
 //
-// For a type the club processes the license starts as a request: it carries
-// the price of the type for the license's year (an extension, the difference
-// with the price of the type it extends that year; Price overrides it) and is
-// neither processed nor delivered unless the input says so. A type with an age
+// For a type the club processes the license carries the price of the type
+// for the license's year (an extension, the difference with the price of the
+// type it extends that year; Price overrides it), and is entered paid: the
+// input gives either the transaction that paid it or the account the money
+// went into (Payment), which records it in the accounting in the same database
+// transaction. The person must be up to date with their payments, that is, have
+// the annual due of the license's year (ErrDueNotPaid). It is neither processed
+// nor delivered unless the input says so, and cannot be processed before it is
+// paid (SetProgress). A type with an age
 // range only takes a person whose age in the license's year, the year minus
 // the year of birth, falls in it. For any other type nothing is owed and
 // the license is recorded as already processed and delivered on its issued
@@ -169,6 +183,21 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (License, error) {
 	if err := applyPriceAndProgress(&in, licenseType, s.baseTypePrice(ctx, in.ExtendsLicenseID, in.Year)); err != nil {
 		return License{}, err
 	}
+	if licenseType.CanProcess {
+		if err := s.checkUpToDate(ctx, in.UserID, in.Year); err != nil {
+			return License{}, err
+		}
+	}
+	priced := licenseType.CanProcess && in.Price != nil && *in.Price > 0
+	if in.Payment != nil && !priced {
+		return License{}, ErrNothingToPay
+	}
+	if priced && in.TransactionID == nil && in.Payment == nil {
+		return License{}, ErrPaymentRequired
+	}
+	if in.Payment != nil && in.TransactionID != nil {
+		return License{}, ErrPaymentRequired
+	}
 
 	// Last, after every check that only needs the request itself: a
 	// transaction, if one is given, has to exist and have an entry on an
@@ -180,7 +209,25 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (License, error) {
 		}
 	}
 
+	if in.Payment != nil {
+		if in.Payment.OccurredOn.IsZero() {
+			in.Payment.OccurredOn = time.Now()
+		}
+		return s.repo.CreateWithPayment(ctx, in)
+	}
 	return s.repo.Create(ctx, in)
+}
+
+// checkUpToDate refuses a person with no annual due for the year, paid or exempt.
+func (s *Service) checkUpToDate(ctx context.Context, userID int64, year int) error {
+	dues, err := s.memberships.ListDuesForUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(dues, func(d memberships.Due) bool { return d.Year == year }) {
+		return ErrDueNotPaid
+	}
+	return nil
 }
 
 // checkExtension applies the one-license-per-year rule and, for an
@@ -298,6 +345,15 @@ func (s *Service) checkTransaction(ctx context.Context, transactionID int64) err
 func (s *Service) SetProgress(ctx context.Context, id int64, processedOn, deliveredOn *time.Time) (License, error) {
 	if deliveredOn != nil && processedOn == nil {
 		return License{}, ErrDeliveredNotProcessed
+	}
+	if processedOn != nil {
+		l, err := s.repo.GetByID(ctx, id)
+		if err != nil {
+			return License{}, err
+		}
+		if l.Price != nil && *l.Price > 0 && !l.Paid {
+			return License{}, ErrNotPaid
+		}
 	}
 	return s.repo.SetProgress(ctx, id, processedOn, deliveredOn)
 }

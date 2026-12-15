@@ -2820,7 +2820,9 @@ it — see [Accounting](backend-internals.md#accounting)).
   remembered) and the day, and for the income account only when several accept licenses
   (`PUT /licenses/{id}/payment` with `account_id`). With no income account marked for licenses it
   says so, and cannot save. For a paid license it only offers "Quitar el pago" (`DELETE`), which
-  leaves the transaction in Contabilidad.
+  leaves the transaction in Contabilidad. Since a license is entered paid, it is for the ones that
+  were entered before that, or whose payment was taken back: the API does not process a license
+  with a price until it is paid (`license_not_paid`, in `error-texts.js`).
 - They are built the first time they are opened (no markup on the pages) and used by `/cuotas`
   and `/socio`. `licenseStatusText(license)` is how the state reads ("por pagar 30,00 €,
   tramitada, por entregar"; empty for a license of another federation, already done, with no
@@ -2837,12 +2839,17 @@ it — see [Accounting](backend-internals.md#accounting)).
   person has one license of the club per year and any other can only extend it, so when they already
   have one that year the list has only the types the club does not process and the ones that can
   extend it (those say "(ampliación)", "Ampliación de" is not optional and a line says why); with
-  none every type is offered. When the type is processed by the club the dialog says the price of
-  the type for the year and the ages it is for; if the person has a processed license of the club
-  that year that the chosen type can extend, "Ampliación de" offers it, and the price shown is the
-  difference. For any other type it says that it is recorded as done, with no price. The API's
-  refusals (a second license that year, an age out of the range, no price for the year…) show with
-  their own text in `error-texts.js`.
+  none every type is offered. The dialog also reads the person's dues (`GET /users/{login}/dues`):
+  without the annual due of the year it is not up to date with its payments and the types the club
+  processes are left out, with a line that says to record the due first. When the type is processed
+  by the club the license is paid there and then: the dialog says the price of the type for the year
+  and the ages it is for, asks for the account the money goes into, the day and, if several accept
+  licenses, the income account (the accounts are those of the payment dialog,
+  `payment-accounts.js`), and its button says "Pagar y guardar"; if the person has a processed
+  license of the club that year that the chosen type can extend, "Ampliación de" offers it, and the
+  price shown is the difference. For any other type it says that it is recorded as done, with no
+  price. The API's refusals (a second license that year, an age out of the range, no price for the
+  year, no annual due…) show with their own text in `error-texts.js`.
 - In the "Historial como socio" a license says its state after its type, and has Tramitación and
   Pago (only if it has a price) besides Editar and Borrar. `/perfil` shows the same state, with no
   buttons.

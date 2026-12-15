@@ -100,6 +100,12 @@ func writeRuleError(w http.ResponseWriter, err error) bool {
 		status, code = http.StatusBadRequest, "self_extension"
 	case errors.Is(err, ErrDeliveredNotProcessed):
 		status, code = http.StatusConflict, "delivered_not_processed"
+	case errors.Is(err, ErrDueNotPaid):
+		status, code = http.StatusConflict, "due_not_paid"
+	case errors.Is(err, ErrPaymentRequired):
+		status, code = http.StatusBadRequest, "payment_required"
+	case errors.Is(err, ErrNotPaid):
+		status, code = http.StatusConflict, "license_not_paid"
 	case errors.Is(err, ErrAlreadyPaid):
 		status, code = http.StatusConflict, "license_already_paid"
 	case errors.Is(err, ErrUnknownAccount):
@@ -459,6 +465,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		Price         *float64 `json:"price"`
 		ProcessedOn   *string  `json:"processed_on"`
 		DeliveredOn   *string  `json:"delivered_on"`
+		// The payment, recorded in the accounting while the license is created.
+		AccountID       int64  `json:"account_id"`
+		IncomeAccountID *int64 `json:"income_account_id"`
+		PaidOn          string `json:"occurred_on"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
@@ -481,9 +491,19 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var payment *RecordPaymentInput
+	if body.AccountID != 0 {
+		payment = &RecordPaymentInput{AccountID: body.AccountID, IncomeAccountID: body.IncomeAccountID}
+		if body.PaidOn != "" {
+			if payment.OccurredOn, err = time.Parse("2006-01-02", body.PaidOn); err != nil {
+				httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on must be YYYY-MM-DD")
+				return
+			}
+		}
+	}
 	l, err := h.service.Create(r.Context(), CreateInput{
 		UserID: userID, LicenseTypeID: body.LicenseTypeID, OtherDetail: body.OtherDetail,
-		IssuedDate: issuedDate, Year: body.Year, TransactionID: body.TransactionID,
+		IssuedDate: issuedDate, Year: body.Year, TransactionID: body.TransactionID, Payment: payment,
 		ExtendsLicenseID: body.ExtendsID, Price: body.Price, ProcessedOn: processedOn, DeliveredOn: deliveredOn,
 	})
 	if writeRuleError(w, err) {

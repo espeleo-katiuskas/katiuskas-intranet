@@ -650,13 +650,16 @@ validation lives in `licenses.Service.Create`, because a `CHECK` cannot reach
   deciding which payment it belongs to. It is set and taken back by `PUT` and `DELETE
   /licenses/{id}/payment`.
 
-**Requests, payment, processing and delivery**
+**Payment, processing and delivery**
 
-A license is managed like a distribution's order, with three things that are recorded apart:
+The club does not take requests: a license of a type it processes is paid when it is entered, and
+only then can it be processed and delivered. It is managed like a distribution's order, with three
+things that are recorded apart, in that order:
 
 - *Paid*: the license has a `transaction_id`. It is owed when it has a `price`, frozen when the
   license is entered (null = the club did not collect it, so there is nothing to pay and
-  `nothing_to_pay` if somebody tries). The transaction needs an entry on an `allows_licenses`
+  `nothing_to_pay` if somebody tries). It is paid when entered (see "Creation rules" below); the
+  transaction needs an entry on an `allows_licenses`
   account, as always. It is tied in either of two ways, both `PUT /licenses/{id}/payment`: to a
   transaction that is already in the accounting (`transaction_id`; from the transaction's own
   dialog in `/cuenta` this is how a request is assigned to a payment already made), or by recording
@@ -669,18 +672,23 @@ A license is managed like a distribution's order, with three things that are rec
 - *Processed* (`processed_on`, "tramitada": the club has asked the federation for it) and
   *delivered* (`delivered_on`, it has reached the person): dates, null while it has not
   happened, changed together by `PUT /licenses/{id}/progress`. A license is not delivered before it
-  is processed (`delivered_not_processed`, and a `CHECK`). Neither depends on payment.
+  is processed (`delivered_not_processed`, and a `CHECK`), and one with a price is not processed
+  before it is paid (`license_not_paid`).
 - Only a license that has been **processed** makes somebody federated (`CurrentByUser`,
-  `CurrentByUsers`, `IsCurrentlyFederated`): a request still waiting does not.
+  `CurrentByUsers`, `IsCurrentlyFederated`): one paid and still to process does not.
 
 What the club can do is in the catalog: for each calendar year, the price of a type
 (`license_type_prices`; an admin sets them with `PUT /license-types/{id}/prices/{year}`). The club
 processes the types that have a price in some year; there is no flag. `Service.Create` decides what
 a new license is from its type:
 
-- A type the club processes starts as a **request**: `price` is the price of the type for the
+- A type the club processes is entered **paid**: `price` is the price of the type for the
   license's `year` (or the one the admin gives; with none for that year, `no_price_for_year`), and
-  it is not processed or delivered unless the body says so.
+  it is not processed or delivered unless the body says so. The payment is `transaction_id` (one
+  already in the accounting) or `account_id` (recorded in the same database transaction, so a
+  payment that cannot be recorded leaves no license); neither is `payment_required`.
+- It is only entered for somebody who is up to date with their payments: who has the annual due
+  of the license's year, paid or exempt (`due_not_paid`).
 - Any other type is a license obtained elsewhere that is only being recorded: no price (sending
   one is `price_not_allowed`) and `processed_on` and `delivered_on` are its `issued_date`.
 
@@ -717,9 +725,9 @@ licenses.
 
 **Creation rules (`Service.Create`)**
 
-- Without `transaction_id` is the only way to record a license the club has not collected (for
-  example, somebody federated elsewhere), and then there is nothing else to check about the
-  payment.
+- Without `transaction_id` or `account_id` is the only way to record a license the club has not
+  collected (for example, somebody federated elsewhere), and then there is nothing else to check
+  about the payment; a payment sent for a license with no price is `nothing_to_pay`.
 - If given, it has to exist (400 `unknown_transaction`) and have at least one entry on an account
   marked `allows_licenses` (migration 00017; 409 `transaction_not_for_licenses`). That check is a
   SQL query against the accounting tables, like the foreign key, without importing
