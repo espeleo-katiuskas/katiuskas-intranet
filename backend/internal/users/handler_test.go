@@ -317,7 +317,7 @@ func TestHandlerListIncludesOnLeaveForAPlainMember(t *testing.T) {
 }
 
 // A plain member's own listing includes MemberListing.LicenseType and
-// LicenseYear (the license for the current year — not license_issued_date,
+// LicenseYear (the license for the current year — not license_processed_on,
 // which stays admin/board-only).
 func TestHandlerListIncludesLicenseTypeForAPlainMember(t *testing.T) {
 	mux, authn, svc, membershipsService, licensesService, tx := newTestServerWithLicenses(t)
@@ -332,7 +332,7 @@ func TestHandlerListIncludesLicenseTypeForAPlainMember(t *testing.T) {
 	}
 	licenseTypeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	if _, err := licensesService.Create(ctx, licenses.CreateInput{
-		UserID: target.ID, LicenseTypeID: licenseTypeID, IssuedDate: time.Now().UTC(),
+		UserID: target.ID, LicenseTypeID: licenseTypeID, ProcessedOn: at(time.Now().UTC()),
 		Year: time.Now().UTC().Year(), TransactionID: new(testutil.InsertTransaction(t, tx)),
 	}); err != nil {
 		t.Fatalf("create license: %v", err)
@@ -349,8 +349,8 @@ func TestHandlerListIncludesLicenseTypeForAPlainMember(t *testing.T) {
 	if !bytes.Contains(rec.Body.Bytes(), []byte(fmt.Sprintf(`"license_year":%d`, time.Now().UTC().Year()))) {
 		t.Errorf("expected a plain member's listing to include license_year, got %s", rec.Body.String())
 	}
-	if bytes.Contains(rec.Body.Bytes(), []byte("license_issued_date")) || bytes.Contains(rec.Body.Bytes(), []byte("license_valid_until")) {
-		t.Errorf("expected a plain member's listing to still hide license_issued_date, got %s", rec.Body.String())
+	if bytes.Contains(rec.Body.Bytes(), []byte("license_processed_on")) || bytes.Contains(rec.Body.Bytes(), []byte("license_valid_until")) {
+		t.Errorf("expected a plain member's listing to still hide license_processed_on, got %s", rec.Body.String())
 	}
 }
 

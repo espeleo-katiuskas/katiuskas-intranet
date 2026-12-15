@@ -426,7 +426,6 @@ function openEditLicenseDialog(l) {
   document.getElementById('el-license-type').innerHTML = licenseTypeOptions(l.license_type_id);
   document.getElementById('el-other-detail-field').hidden = !chosen?.is_other;
   document.getElementById('el-other-detail').value = l.other_detail ?? '';
-  document.getElementById('el-issued-date').value = l.issued_date.slice(0, 10);
   document.getElementById('el-year').value = l.year;
   openModal(editLicenseDialog);
 }
@@ -788,7 +787,6 @@ document.getElementById('save-edit-license').addEventListener('click', async () 
   const body = {
     license_type_id: licenseTypeId,
     other_detail: chosen?.is_other ? otherDetail : null,
-    issued_date: document.getElementById('el-issued-date').value,
     year: Number(document.getElementById('el-year').value),
   };
   const button = document.getElementById('save-edit-license');

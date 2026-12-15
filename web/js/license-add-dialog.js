@@ -45,9 +45,9 @@ function build() {
         <label for="al-other-detail">¿Cuál?</label>
         <input id="al-other-detail" type="text">
       </div>
-      <div class="field">
-        <label for="al-issued-date">Fecha de la licencia</label>
-        <input id="al-issued-date" type="date">
+      <div class="field" id="al-obtained-field">
+        <label for="al-obtained-date">Fecha de tramitación</label>
+        <input id="al-obtained-date" type="date">
       </div>
       <div class="field">
         <label for="al-year">Año que cubre</label>
@@ -236,6 +236,9 @@ function refresh() {
     }
   }
   dialog.querySelector('#al-info').textContent = info;
+  // A license of the club is processed later (with "Gestionar"), so it has no date here; one the
+  // club does not process is recorded as processed on the day somebody got it.
+  dialog.querySelector('#al-obtained-field').hidden = Boolean(type?.can_process);
 
   // A license of the club is paid now, so the payment is asked for when it has a price.
   const price = type?.can_process ? priceOf(type, year) : null;
@@ -259,10 +262,11 @@ async function save() {
     showError('Indica de qué licencia se trata.');
     return;
   }
-  const issuedDate = dialog.querySelector('#al-issued-date').value;
+  const obtainedField = dialog.querySelector('#al-obtained-field');
+  const processedOn = obtainedField.hidden ? null : dialog.querySelector('#al-obtained-date').value;
   const year = Number(dialog.querySelector('#al-year').value);
-  if (!issuedDate || !year) {
-    showError('Indica la fecha de obtención y el año que cubre.');
+  if ((!obtainedField.hidden && !processedOn) || !year) {
+    showError('Indica la fecha de tramitación de la licencia y el año que cubre.');
     return;
   }
   const extendsId = Number(dialog.querySelector('#al-extends').value) || null;
@@ -278,7 +282,7 @@ async function save() {
       body: JSON.stringify({
         license_type_id: licenseTypeId,
         other_detail: chosen?.is_other ? otherDetail : null,
-        issued_date: issuedDate,
+        ...(processedOn && { processed_on: processedOn }),
         year,
         extends_license_id: extendsId,
         ...(paying && {
@@ -330,7 +334,7 @@ export async function openAddLicenseDialog({ login, who = '', types, licenses, y
   dialog.querySelector('[data-who]').hidden = !who;
   dialog.querySelector('#al-license-type').innerHTML = '';
   dialog.querySelector('#al-other-detail').value = '';
-  dialog.querySelector('#al-issued-date').value = new Date().toLocaleDateString('sv-SE');
+  dialog.querySelector('#al-obtained-date').value = new Date().toLocaleDateString('sv-SE');
   dialog.querySelector('#al-year').value = year;
   dialog.querySelector('#al-extends').value = '';
   dialog.querySelector('#al-paid-on').value = new Date().toLocaleDateString('sv-SE');

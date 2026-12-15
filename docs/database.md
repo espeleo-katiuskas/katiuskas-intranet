@@ -496,7 +496,6 @@ license the club did not collect payment for.
 | `user_id` | bigint | no |  |
 | `license_type_id` | bigint | no |  |
 | `other_detail` | text | yes |  |
-| `issued_date` | date | no |  |
 | `created_at` | timestamptz | no | now() |
 | `year` | integer | no |  |
 | `transaction_id` | bigint | yes |  |
@@ -509,13 +508,14 @@ Notes on the columns:
 
 - `other_detail`: Required if the type is "Otra" and forbidden for any other (validated by the
   service).
-- `issued_date`: When it was obtained or requested; it need not fall in `year`.
 - `price`: What the club charges, frozen when the license is entered (from `license_type_prices` for
   its `year`); null for a license the club did not collect, which has nothing to pay. At least 0.
 - `transaction_id`: Set means paid. It is set and taken back apart from the other columns.
 - `processed_on`, `delivered_on`: When the license was processed ("tramitada") and when it reached
   the person; null while it has not happened. A `CHECK` keeps a license from being delivered without
-  being processed. The licenses that existed in migration 00085 have both, on their `issued_date`.
+  being processed. The licenses that existed in migration 00085 have both, on the date the column
+  `issued_date` held; migration 00090 dropped it, since the date of a license is the one it was
+  processed on.
 - `extends_license_id`: The license of the same person and year that this one extends
   ("ampliación"). A unique index allows one extension per license, so the extensions of a year form
   a chain; the license being extended cannot be deleted first (`RESTRICT`).

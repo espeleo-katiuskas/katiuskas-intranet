@@ -663,7 +663,7 @@ func TestHandlerParticipantsSayWhetherTheyAreFederated(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, CURRENT_DATE, EXTRACT(year FROM CURRENT_DATE), CURRENT_DATE)`, federated.ID, licenseType); err != nil {
+		`INSERT INTO licenses (user_id, license_type_id, year, processed_on) VALUES ($1, $2, EXTRACT(year FROM CURRENT_DATE), CURRENT_DATE)`, federated.ID, licenseType); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1118,9 +1118,9 @@ paths:
         Admin-only — board can see everyone's licenses but no longer
         assigns one. Only someone who was a socio at some point of the
         license's year can be assigned one — not necessarily now, nor on
-        issued_date itself. A license is
+        the day it is processed. A license is
         annual: valid from January 1 through December 31 of year — its
-        own field, not necessarily issued_date's calendar year (a
+        own field, not necessarily the calendar year of its date (a
         license requested in December often covers the *following*
         year) — the response includes the computed valid_until, but it
         isn't something the caller sets. license_type_id must reference
@@ -1157,7 +1157,7 @@ paths:
         delivered until PUT /licenses/{id}/progress says so (processed_on
         and delivered_on may also be given here for one already done). For
         any other type nothing is owed (price is null and may not be
-        sent) and the license is recorded as processed on issued_date: it
+        sent) and the license is recorded as processed on processed_on (today by default): it
         has a single date and no delivery (delivered_on may not be sent:
         license_not_deliverable).
       security: [{ bearerAuth: [] }]
@@ -1169,11 +1169,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [license_type_id, issued_date, year]
+              required: [license_type_id, year]
               properties:
                 license_type_id: { type: integer }
                 other_detail: { type: string, nullable: true }
-                issued_date: { type: string, format: date }
                 year: { type: integer, description: The calendar year this license covers. }
                 transaction_id: { type: integer, description: The transaction that recorded the payment for this license. Instead of account_id; omit both for a type the club does not process. }
                 account_id: { type: integer, description: The asset account the money went into; the API records the payment. Instead of transaction_id. }
@@ -1192,7 +1191,7 @@ paths:
         "400":
           description: >
             invalid_body (malformed JSON), missing_fields (license_type_id
-            or year left out), invalid_date (issued_date missing or not
+            or year left out), invalid_date (a date not
             YYYY-MM-DD), invalid_license_type (unknown license_type_id),
             invalid_other_detail (other_detail missing for "Otra", or
             given for a type that isn't "Otra"), or unknown_transaction
@@ -1245,11 +1244,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [license_type_id, issued_date, year]
+              required: [license_type_id, year]
               properties:
                 license_type_id: { type: integer }
                 other_detail: { type: string, nullable: true }
-                issued_date: { type: string, format: date }
                 year: { type: integer, description: The calendar year this license covers. }
       responses:
         "200":
@@ -1260,8 +1258,7 @@ paths:
         "400":
           description: >
             invalid_id, invalid_body (malformed JSON), missing_fields
-            (license_type_id or year left out), invalid_date (issued_date
-            missing or not YYYY-MM-DD), invalid_license_type (unknown
+            (license_type_id or year left out), invalid_license_type (unknown
             license_type_id) or invalid_other_detail (other_detail
             missing for "Otra", or given for a type that isn't "Otra").
         "403": { description: Only admin can correct a license. }
@@ -6511,7 +6508,7 @@ components:
             occurred_at). Admin/board only — not on MemberListing.
         license_type: { type: string, nullable: true }
         license_year: { type: integer, nullable: true }
-        license_issued_date: { type: string, format: date, nullable: true }
+        license_processed_on: { type: string, format: date, nullable: true }
           # Together, license_* reflect this person's federative license for
           # the CURRENT YEAR only, and are all absent without one: an older
           # license, or one only for next year, says nothing about today.
@@ -6533,7 +6530,7 @@ components:
         they're currently on a temporary leave, and which kind of
         federative license they have this year (license_type and
         license_year — a license for any other year isn't shown;
-        license_issued_date stays admin/board-only), and the latest year they paid
+        license_processed_on stays admin/board-only), and the latest year they paid
         their cuota (last_due_year; the date, last_due_paid_at, stays
         admin/board-only);
         everything else User exposes (DNI, address, contact info,
@@ -6765,7 +6762,7 @@ components:
       description: >
         A federative license ("licencia federativa"). Annual: valid
         through December 31 of year — its own field, not necessarily the
-        same calendar year as issued_date (a license requested in
+        same calendar year as its date (a license requested in
         December often covers the *following* year).
       properties:
         id: { type: integer }
@@ -6780,7 +6777,6 @@ components:
           type: string
           nullable: true
           description: Only set when license_type_id is the catalog's "Otra" entry.
-        issued_date: { type: string, format: date }
         year:
           type: integer
           description: The calendar year this license actually covers.

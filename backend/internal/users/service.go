@@ -170,10 +170,10 @@ func (s *Service) enrichMany(ctx context.Context, users []User) ([]User, error) 
 			}
 		}
 		if license, ok := licenses[user.ID]; ok {
-			licenseType, licenseYear, licenseIssued := license.Type, license.Year, license.IssuedDate
+			licenseType, licenseYear, licenseProcessed := license.Type, license.Year, license.ProcessedOn
 			user.LicenseType = &licenseType
 			user.LicenseYear = &licenseYear
-			user.LicenseIssuedDate = &licenseIssued
+			user.LicenseProcessedOn = licenseProcessed
 		}
 		if due := dues[user.ID]; due != nil {
 			year := due.Year

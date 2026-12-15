@@ -1,14 +1,15 @@
 // Package licenses tracks federative licenses ("licencias federativas")
 // held by a person: a type chosen from a fixed-but-evolving catalog
-// (license_types, see migration 00007) together with the date it was
-// issued and the year it actually covers. "Otra" is the catalog's
+// (license_types, see migration 00007) together with the year it actually
+// covers; its date is the day it was processed (ProcessedOn), the day the
+// federation received the request and from which the person is federated. "Otra" is the catalog's
 // escape hatch — its IsOther flag is true — and requires OtherDetail to
 // say which license it actually is. A license is annual: valid through
 // December 31 of Year — its own field, not always the same calendar
-// year as IssuedDate (a license requested in December often covers the
+// year as it was paid (a license requested in December often covers the
 // *following* year — see migration 00014). Only someone who had an
 // membership period at some point of Year can be assigned one — not
-// necessarily right now, nor on IssuedDate itself, so a license for a
+// necessarily right now, nor on the day it was processed, so a license for a
 // year someone was a socio can still be recorded after they've since
 // caused baja; see Service.Create. A license may also carry the
 // TransactionID of whatever payment recorded it (migrations 00014 and
@@ -84,11 +85,10 @@ type License struct {
 	LicenseTypeID int64  `json:"license_type_id"`
 	// Type is the human-readable label: the catalog name, or
 	// "<name>: <other_detail>" when the chosen type is "Otra".
-	Type        string    `json:"type"`
-	OtherDetail *string   `json:"other_detail,omitempty"`
-	IssuedDate  time.Time `json:"issued_date"`
+	Type        string  `json:"type"`
+	OtherDetail *string `json:"other_detail,omitempty"`
 	// Year is the calendar year this license actually covers — its own
-	// field rather than derived from IssuedDate (see the package doc
+	// field rather than derived from a date (see the package doc
 	// comment for why). ValidUntil (December 31 of Year) is computed
 	// from it, never stored on its own.
 	Year       int       `json:"year"`
@@ -112,7 +112,8 @@ type License struct {
 	// year). Only those are paid and delivered: any other has a single date, ProcessedOn, the day
 	// it was obtained, and DeliveredOn stays nil.
 	ClubProcessed bool `json:"club_processed"`
-	// ProcessedOn is when the license was issued, DeliveredOn when it
+	// ProcessedOn is when the club sent the request to the federation (the
+	// date of the license), DeliveredOn when it
 	// reached the person; nil while it has not happened. A license is
 	// never delivered without being processed.
 	ProcessedOn *time.Time `json:"processed_on"`
@@ -128,7 +129,6 @@ type CreateInput struct {
 	// OtherDetail is required when LicenseTypeID refers to the "Otra"
 	// entry, and forbidden otherwise — see Service.Create.
 	OtherDetail *string
-	IssuedDate  time.Time
 	Year        int
 	// TransactionID is optional: see License.TransactionID.
 	TransactionID *int64
@@ -168,6 +168,5 @@ type Filter struct {
 type UpdateInput struct {
 	LicenseTypeID int64
 	OtherDetail   *string
-	IssuedDate    time.Time
 	Year          int
 }

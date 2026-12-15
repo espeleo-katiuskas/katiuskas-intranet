@@ -334,7 +334,7 @@ func TestServiceReportsLatestLicense(t *testing.T) {
 	issuedDate := time.Date(thisYear, 3, 1, 0, 0, 0, 0, time.UTC)
 	licenseTypeID := testutil.LicenseTypeID(t, tx, "B1 PLUS")
 	if _, err := licensesService.Create(ctx, licenses.CreateInput{
-		UserID: u.ID, LicenseTypeID: licenseTypeID, IssuedDate: issuedDate,
+		UserID: u.ID, LicenseTypeID: licenseTypeID, ProcessedOn: at(issuedDate),
 		Year: issuedDate.Year(), TransactionID: new(testutil.InsertTransaction(t, tx)),
 	}); err != nil {
 		t.Fatalf("create license: %v", err)
@@ -347,8 +347,8 @@ func TestServiceReportsLatestLicense(t *testing.T) {
 	if current.LicenseType == nil || *current.LicenseType != "B1 PLUS" {
 		t.Errorf("expected license_type %q, got %v", "B1 PLUS", current.LicenseType)
 	}
-	if current.LicenseIssuedDate == nil || !current.LicenseIssuedDate.Equal(issuedDate) {
-		t.Errorf("expected license_issued_date %v, got %v", issuedDate, current.LicenseIssuedDate)
+	if current.LicenseProcessedOn == nil || !current.LicenseProcessedOn.Equal(issuedDate) {
+		t.Errorf("expected license_processed_on %v, got %v", issuedDate, current.LicenseProcessedOn)
 	}
 	if current.LicenseYear == nil || *current.LicenseYear != thisYear {
 		t.Errorf("expected license_year %d, got %v", thisYear, current.LicenseYear)
@@ -373,7 +373,7 @@ func TestServiceReportsOnlyTheCurrentYearsLicense(t *testing.T) {
 	addLicense := func(typeName string, year int, issued time.Time) {
 		t.Helper()
 		if _, err := licensesService.Create(ctx, licenses.CreateInput{
-			UserID: u.ID, LicenseTypeID: testutil.LicenseTypeID(t, tx, typeName), IssuedDate: issued,
+			UserID: u.ID, LicenseTypeID: testutil.LicenseTypeID(t, tx, typeName), ProcessedOn: at(issued),
 			Year: year, TransactionID: new(testutil.InsertTransaction(t, tx)),
 		}); err != nil {
 			t.Fatalf("create %s license for %d: %v", typeName, year, err)
@@ -385,7 +385,7 @@ func TestServiceReportsOnlyTheCurrentYearsLicense(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.LicenseType != nil || got.LicenseYear != nil || got.LicenseIssuedDate != nil {
+	if got.LicenseType != nil || got.LicenseYear != nil || got.LicenseProcessedOn != nil {
 		t.Errorf("expected last year's license not to be reported, got %v / %v", got.LicenseType, got.LicenseYear)
 	}
 
@@ -550,8 +550,8 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 		current := person("current")
 		exec(`INSERT INTO memberships (user_id, start_date) VALUES ($1, $2)`, current, day(-900))
 		exec(`INSERT INTO membership_leaves (user_id, start_date, end_date) VALUES ($1, $2, $3)`, current, day(-5), day(5))
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-100), year)
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-10), year) // newest wins
+		exec(`INSERT INTO licenses (user_id, license_type_id, processed_on, year) VALUES ($1, $2, $3, $4)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-100), year)
+		exec(`INSERT INTO licenses (user_id, license_type_id, processed_on, year) VALUES ($1, $2, $3, $4)`, current, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-10), year) // newest wins
 		txn := testutil.InsertTransaction(t, tx)
 		exec(`INSERT INTO membership_dues (user_id, year, transaction_id) VALUES ($1, $2, $3), ($1, $4, $3)`, current, year, txn, year-1)
 
@@ -561,7 +561,7 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 
 		former := person("former")
 		exec(`INSERT INTO memberships (user_id, start_date, end_date) VALUES ($1, $2, $3)`, former, day(-900), day(-30))
-		exec(`INSERT INTO licenses (user_id, license_type_id, issued_date, year, processed_on) VALUES ($1, $2, $3, $4, $3)`, former, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-400), year-1) // not this year's
+		exec(`INSERT INTO licenses (user_id, license_type_id, processed_on, year) VALUES ($1, $2, $3, $4)`, former, testutil.LicenseTypeID(t, tx, "A BASICA"), day(-400), year-1) // not this year's
 
 		board := person("board")
 		// A secretary is one person at a time, so the second of the two is a vocal.
@@ -624,8 +624,8 @@ func TestListEnrichesEverybodyAsOneByOneWithAFewQueries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (license != nil) != (u.LicenseType != nil) || (license != nil && (*u.LicenseType != license.Type || *u.LicenseYear != license.Year || !u.LicenseIssuedDate.Equal(license.IssuedDate))) {
-			t.Errorf("%s: license %v/%v/%v, one by one %+v", u.Login, u.LicenseType, u.LicenseYear, u.LicenseIssuedDate, license)
+		if (license != nil) != (u.LicenseType != nil) || (license != nil && (*u.LicenseType != license.Type || *u.LicenseYear != license.Year || !u.LicenseProcessedOn.Equal(*license.ProcessedOn))) {
+			t.Errorf("%s: license %v/%v/%v, one by one %+v", u.Login, u.LicenseType, u.LicenseYear, u.LicenseProcessedOn, license)
 		}
 		due, err := membershipsService.LatestDue(ctx, u.ID)
 		if err != nil {

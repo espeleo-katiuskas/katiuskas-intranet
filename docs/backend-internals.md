@@ -365,7 +365,7 @@ Gets `MemberListing` instead of `User` from `GET /users`, and may edit only its 
 - `license_type` and `license_year` — the license for the *current year* only
   (`licenses.Service.CurrentByUser`; an older one, or one bought in December for next year, isn't
   reported, so having a `license_type` is being federated; there's no end date because a license
-  always runs to December 31st), never `license_issued_date`;
+  always runs to December 31st), never `license_processed_on`;
 - `last_due_year` (the latest year whose cuota they paid; the date, `last_due_paid_at`, stays
   admin/board-only, both computed in `users.Service.enrichMany` via
   `memberships.Service.LatestDues`);
@@ -1060,7 +1060,7 @@ fixing a typo on one someone already has.
 `POST`'s own gate (`memberships.Repository.WasMemberDuringYear`) checks that the person was a
 socio at some point of the license's own `Year`.
 
-- It is not "right now", and not on `issued_date` either.
+- It is not "right now", and not on its processed date either.
 - Assigning, after the fact, a license for a year someone genuinely belonged to the club must still
   work even if they've since caused baja, or if it's dated before they joined (or after they left)
   that same year.
@@ -1070,7 +1070,7 @@ socio at some point of the license's own `Year`.
 ### Year
 
 A license has its own `Year` (migration `00014_membership_dues_and_license_payments.sql`): the
-calendar year it actually covers. It is *not* always the same as `issued_date`'s own year, since a
+calendar year it actually covers. It is *not* always the same as the year of its date, since a
 license requested in December often covers the *following* year.
 
 ### Transaction
@@ -3471,7 +3471,7 @@ Why it is put back to `DEFERRED`:
   *entire* set of entries at once (delete every existing one, insert the given set).
 - It does not edit a single entry in place: there's no single-entry edit endpoint.
 - `occurred_at` is a real timestamp, not just a date the way `activities.start_date` and
-  `licenses.issued_date` are. So it decodes straight into a Go `time.Time` (RFC 3339,
+  `licenses.processed_on` are. So it decodes straight into a Go `time.Time` (RFC 3339,
   `encoding/json`'s own default) rather than needing the manual `time.Parse` every plain-date
   field elsewhere needs.
 

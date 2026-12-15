@@ -153,7 +153,7 @@ func normalizeOtherDetail(licenseType LicenseType, otherDetail *string) (*string
 // paid (SetProgress). A type with an age
 // range only takes a person whose age in the license's year, the year minus
 // the year of birth, falls in it. For any other type nothing is owed and
-// the license is recorded as already processed on its issued date, and it
+// the license is recorded as already processed on the date given (ProcessedOn, today by default), and it
 // has no delivery (ErrNotDeliverable): that one date is all it has.
 func (s *Service) Create(ctx context.Context, in CreateInput) (License, error) {
 	wasMember, err := s.memberships.WasMemberDuringYear(ctx, in.UserID, in.Year)
@@ -320,8 +320,8 @@ func applyPriceAndProgress(in *CreateInput, licenseType LicenseType, baseTypePri
 			return ErrNotDeliverable
 		}
 		if in.ProcessedOn == nil {
-			issued := in.IssuedDate
-			in.ProcessedOn = &issued
+			today := time.Now()
+			in.ProcessedOn = &today
 		}
 	} else if in.Price == nil {
 		price, ok := licenseType.PriceFor(in.Year)
@@ -410,7 +410,7 @@ func (s *Service) List(ctx context.Context, f Filter) ([]License, error) {
 	return s.repo.List(ctx, f)
 }
 
-// Update corrects a license's type, other_detail, or issued_date. It
+// Update corrects a license's type, other_detail or year. It
 // doesn't re-check the person's membership status the way Create does
 // — that gate is for assigning a new license, not for fixing a typo on
 // one someone already has, even after they've since left the club.

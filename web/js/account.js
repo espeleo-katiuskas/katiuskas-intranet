@@ -224,7 +224,7 @@ function setupDuesAndLicensesSection(prefix) {
   // year the transaction's date points at — that date's own year, or the
   // next one if it falls in December, since a payment that late is almost
   // always for the following year (the same reasoning behind a license
-  // having its own year, separate from issued_date: see
+  // having its own year, separate from the dates of its processing: see
   // licenses.CreateInput.Year). They follow the date while the person
   // hasn't typed in them; one they've edited themselves is left alone
   // from then on, until the dialog is next opened.
@@ -470,7 +470,6 @@ function setupDuesAndLicensesSection(prefix) {
           body: JSON.stringify({
             license_type_id: license.licenseTypeId,
             other_detail: license.otherDetail,
-            issued_date: occurredOnDate,
             year: license.year,
             transaction_id: transactionId,
           }),

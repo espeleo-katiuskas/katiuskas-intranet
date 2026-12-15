@@ -152,14 +152,14 @@ func TestHandlerCreateRequiresAdmin(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	boardToken := testutil.TokenFor(resolver, 1, "board")
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
 	if rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), boardToken, body); rec.Code != http.StatusForbidden {
 		t.Errorf("expected board to be forbidden from assigning a license, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 
 // TestHandlerCreateSucceedsForAnActiveMember is the happy path: the
-// target has an open membership period covering issued_date (see
+// target has an open membership period covering the year (see
 // Service.Create's own membership-date gate), so assigning a license
 // works and the response is filled in with the login from the path.
 func TestHandlerCreateSucceedsForAnActiveMember(t *testing.T) {
@@ -172,7 +172,7 @@ func TestHandlerCreateSucceedsForAnActiveMember(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
@@ -198,7 +198,7 @@ func TestHandlerCreateWithoutATransactionID(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 without a transaction_id, got %d: %s", rec.Code, rec.Body.String())
@@ -217,7 +217,7 @@ func TestHandlerCreateRejectsMissingLicenseType(t *testing.T) {
 	target := testutil.InsertUser(t, tx, "")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"issued_date": "2026-01-01"}
+	body := map[string]any{"processed_on": "2026-01-01"}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 missing_fields, got %d: %s", rec.Code, rec.Body.String())
@@ -226,14 +226,14 @@ func TestHandlerCreateRejectsMissingLicenseType(t *testing.T) {
 
 // TestHandlerCreateRejectsAnIssuedDateOutsideAnyMembership covers
 // Service.Create's own gate: the target here has never been a member at
-// all, so no issued_date can ever satisfy WasMemberOn.
+// all, so no processed_on can ever satisfy WasMemberOn.
 func TestHandlerCreateRejectsAnIssuedDateOutsideAnyMembership(t *testing.T) {
 	mux, resolver, _, tx := newHandlerTestServer(t)
 	target := testutil.InsertUser(t, tx, "")
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("expected 409 not_active_member, got %d: %s", rec.Code, rec.Body.String())
@@ -250,7 +250,7 @@ func TestHandlerCreateOtraRequiresOtherDetail(t *testing.T) {
 	otraID := testutil.LicenseTypeID(t, tx, "Otra")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"license_type_id": otraID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
+	body := map[string]any{"license_type_id": otraID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 invalid_other_detail, got %d: %s", rec.Code, rec.Body.String())
@@ -271,7 +271,7 @@ func TestHandlerCreateRejectsOtherDetailForANonOtraType(t *testing.T) {
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	detail := "unexpected"
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "other_detail": detail, "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "other_detail": detail, "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 invalid_other_detail, got %d: %s", rec.Code, rec.Body.String())
@@ -288,7 +288,7 @@ func TestHandlerUpdateRequiresAdmin(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -297,7 +297,7 @@ func TestHandlerUpdateRequiresAdmin(t *testing.T) {
 	boardToken := testutil.TokenFor(resolver, 2, "board")
 	path := fmt.Sprintf("/api/v1/licenses/%d", created.ID)
 	rec := doRequest(mux, http.MethodPut, path, boardToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026})
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("expected board to be forbidden from updating a license, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -309,7 +309,7 @@ func TestHandlerUpdateNotFound(t *testing.T) {
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	rec := doRequest(mux, http.MethodPut, "/api/v1/licenses/999999999", adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026})
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("expected 404 not_found, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -318,7 +318,7 @@ func TestHandlerUpdateNotFound(t *testing.T) {
 // TestHandlerUpdateDoesNotRecheckMembershipStatus is the documented,
 // deliberate asymmetry with Create (see Service.Update's own doc
 // comment): correcting a license someone already has must keep working
-// even once they're no longer a member, and even for an issued_date that
+// even once they're no longer a member, and even for a processed_on that
 // falls outside every membership period on file — that gate only exists
 // to stop assigning a brand new license, not to keep an existing one
 // pinned to a still-valid date.
@@ -332,7 +332,7 @@ func TestHandlerUpdateDoesNotRecheckMembershipStatus(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -343,9 +343,9 @@ func TestHandlerUpdateDoesNotRecheckMembershipStatus(t *testing.T) {
 	// but Update must accept it.
 	path := fmt.Sprintf("/api/v1/licenses/%d", created.ID)
 	rec := doRequest(mux, http.MethodPut, path, adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "1999-01-01", "year": 1999})
+		map[string]any{"license_type_id": typeID, "processed_on": "1999-01-01", "year": 1999})
 	if rec.Code != http.StatusOK {
-		t.Errorf("expected 200 despite the issued_date falling outside any membership period, got %d: %s", rec.Code, rec.Body.String())
+		t.Errorf("expected 200 despite the processed_on falling outside any membership period, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -359,7 +359,7 @@ func TestHandlerDeleteRequiresAdmin(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -401,7 +401,7 @@ func TestHandlerListByUserSelfVersusOthers(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
 	doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 
 	path := fmt.Sprintf("/api/v1/users/%s/licenses", target.Login)
 
@@ -433,7 +433,7 @@ func TestHandlerCreateNotifiesTelegramWithActorAndTypeAndTarget(t *testing.T) {
 	adminToken := testutil.TokenFor(resolver, admin.ID, "admin")
 
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -448,7 +448,7 @@ func TestHandlerCreateNotifiesTelegramWithActorAndTypeAndTarget(t *testing.T) {
 }
 
 // TestHandlerUpdateNotifiesTelegramWithFieldDiff covers the core of the
-// feature: seeing exactly what changed (here, the issued_date), not
+// feature: seeing exactly what changed (here, the year), not
 // just that something did.
 func TestHandlerUpdateNotifiesTelegramWithFieldDiff(t *testing.T) {
 	mux, resolver, membershipsService, tx, notifier := newHandlerTestServerWithNotifier(t)
@@ -461,7 +461,7 @@ func TestHandlerUpdateNotifiesTelegramWithFieldDiff(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, admin.ID, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -471,7 +471,7 @@ func TestHandlerUpdateNotifiesTelegramWithFieldDiff(t *testing.T) {
 
 	path := fmt.Sprintf("/api/v1/licenses/%d", created.ID)
 	rec := doRequest(mux, http.MethodPut, path, adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-06-01", "year": 2026})
+		map[string]any{"license_type_id": typeID, "year": 2027})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -480,8 +480,8 @@ func TestHandlerUpdateNotifiesTelegramWithFieldDiff(t *testing.T) {
 	if !strings.Contains(msg, admin.Login) || !strings.Contains(msg, target.Login) {
 		t.Errorf("expected the notification to name both actor and target, got %q", msg)
 	}
-	if !strings.Contains(msg, "IssuedDate: 2026-01-01 → 2026-06-01") {
-		t.Errorf("expected the notification to show the issued_date change, got %q", msg)
+	if !strings.Contains(msg, "2026 → 2027") {
+		t.Errorf("expected the notification to show the year change, got %q", msg)
 	}
 }
 
@@ -496,7 +496,7 @@ func TestHandlerUpdateWithNoActualChangeSendsNoNotification(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, admin.ID, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -506,7 +506,7 @@ func TestHandlerUpdateWithNoActualChangeSendsNoNotification(t *testing.T) {
 
 	path := fmt.Sprintf("/api/v1/licenses/%d", created.ID)
 	rec := doRequest(mux, http.MethodPut, path, adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -529,7 +529,7 @@ func TestHandlerDeleteNotifiesTelegramWithActorAndTarget(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 	adminToken := testutil.TokenFor(resolver, admin.ID, "admin")
 	createRec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken,
-		map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
+		map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransaction(t, tx)})
 	var created licenses.License
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -558,7 +558,7 @@ func TestHandlerCreateRejectsATransactionWithoutALicensesAccount(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	adminToken := testutil.TokenFor(resolver, 1, "admin")
-	body := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransactionOn(t, tx, true, false)}
+	body := map[string]any{"license_type_id": typeID, "processed_on": "2026-01-01", "year": 2026, "transaction_id": testutil.InsertTransactionOn(t, tx, true, false)}
 	rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", target.Login), adminToken, body)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())

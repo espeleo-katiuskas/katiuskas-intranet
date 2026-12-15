@@ -780,7 +780,7 @@ func TestGetTransactionIncludesWhatItPaidForOnlyForAdminAndBoard(t *testing.T) {
 	}
 	if _, err := p.licenses.Create(ctx, licenses.CreateInput{
 		UserID: person.ID, LicenseTypeID: testutil.LicenseTypeID(t, p.tx, "A BASICA"),
-		IssuedDate: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Year: 2026, TransactionID: &created.ID,
+		ProcessedOn: at(time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)), Year: 2026, TransactionID: &created.ID,
 	}); err != nil {
 		t.Fatalf("create license: %v", err)
 	}
@@ -926,7 +926,7 @@ func TestDeleteTransactionHandlesLicensesAndDues(t *testing.T) {
 	}
 	if _, err := p.licenses.Create(ctx, licenses.CreateInput{
 		UserID: person.ID, LicenseTypeID: testutil.LicenseTypeID(t, p.tx, "A BASICA"),
-		IssuedDate: paidOn, Year: 2026, TransactionID: &withLicense.ID,
+		ProcessedOn: at(paidOn), Year: 2026, TransactionID: &withLicense.ID,
 	}); err != nil {
 		t.Fatalf("create license: %v", err)
 	}

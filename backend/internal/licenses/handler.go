@@ -462,7 +462,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		LicenseTypeID int64    `json:"license_type_id"`
 		OtherDetail   *string  `json:"other_detail"`
-		IssuedDate    string   `json:"issued_date"`
 		Year          int      `json:"year"`
 		TransactionID *int64   `json:"transaction_id"`
 		ExtendsID     *int64   `json:"extends_license_id"`
@@ -482,12 +481,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "license_type_id and year are required")
 		return
 	}
-	issuedDate, err := time.Parse("2006-01-02", body.IssuedDate)
-	if err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "issued_date must be YYYY-MM-DD")
-		return
-	}
-
 	processedOn, err1 := parseOptionalDate(body.ProcessedOn)
 	deliveredOn, err2 := parseOptionalDate(body.DeliveredOn)
 	if err1 != nil || err2 != nil {
@@ -499,6 +492,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if body.AccountID != 0 {
 		payment = &RecordPaymentInput{AccountID: body.AccountID, IncomeAccountID: body.IncomeAccountID}
 		if body.PaidOn != "" {
+			var err error
 			if payment.OccurredOn, err = time.Parse("2006-01-02", body.PaidOn); err != nil {
 				httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on must be YYYY-MM-DD")
 				return
@@ -507,7 +501,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	l, err := h.service.Create(r.Context(), CreateInput{
 		UserID: userID, LicenseTypeID: body.LicenseTypeID, OtherDetail: body.OtherDetail,
-		IssuedDate: issuedDate, Year: body.Year, TransactionID: body.TransactionID, Payment: payment,
+		Year: body.Year, TransactionID: body.TransactionID, Payment: payment,
 		ExtendsLicenseID: body.ExtendsID, Price: body.Price, ProcessedOn: processedOn, DeliveredOn: deliveredOn,
 	})
 	if writeRuleError(w, err) {
@@ -538,8 +532,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.UserLogin = login
-	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha asignado la licencia «%s» a %s (año %d, emitida el %s).",
-		h.actorLogin(r.Context()), l.Type, login, l.Year, l.IssuedDate.Format("2006-01-02")))
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha asignado la licencia «%s» a %s (año %d).",
+		h.actorLogin(r.Context()), l.Type, login, l.Year))
 	httpapi.WriteJSON(w, http.StatusCreated, l)
 }
 
@@ -552,7 +546,6 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		LicenseTypeID int64   `json:"license_type_id"`
 		OtherDetail   *string `json:"other_detail"`
-		IssuedDate    string  `json:"issued_date"`
 		Year          int     `json:"year"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -563,12 +556,6 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "license_type_id and year are both required")
 		return
 	}
-	issuedDate, err := time.Parse("2006-01-02", body.IssuedDate)
-	if err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "issued_date must be YYYY-MM-DD")
-		return
-	}
-
 	// Fetched before applying anything, purely to describe exactly what
 	// changed in the mutation notification below (see auditableFields)
 	// — a failure here isn't reason enough to fail the actual edit, so
@@ -576,7 +563,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	before, beforeErr := h.service.Get(r.Context(), id)
 
 	l, err := h.service.Update(r.Context(), id, UpdateInput{
-		LicenseTypeID: body.LicenseTypeID, OtherDetail: body.OtherDetail, IssuedDate: issuedDate, Year: body.Year,
+		LicenseTypeID: body.LicenseTypeID, OtherDetail: body.OtherDetail, Year: body.Year,
 	})
 	if errors.Is(err, ErrNotFound) {
 		httpapi.WriteError(w, http.StatusNotFound, "not_found", "license not found")
@@ -618,7 +605,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 // notification readable, and still shows an OtherDetail-only change
 // (a corrected "Otra" detail with the same LicenseTypeID) since that
 // changes Type's own text too.
-var auditableFields = []string{"Type", "IssuedDate", "Year"}
+var auditableFields = []string{"Type", "Year"}
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

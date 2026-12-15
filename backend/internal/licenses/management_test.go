@@ -72,7 +72,7 @@ func (m mgmt) request(t *testing.T, typeName string, extends *int64) (licenses.L
 	t.Helper()
 	in := licenses.CreateInput{
 		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, typeName),
-		IssuedDate: date("2026-02-01"), Year: 2026, ExtendsLicenseID: extends,
+		Year: 2026, ExtendsLicenseID: extends,
 	}
 	if slices.Contains(clubTypes, typeName) {
 		in.Payment = &licenses.RecordPaymentInput{AccountID: m.cash}
@@ -153,7 +153,7 @@ func TestALicenseOfTheClubNeedsItsPaymentAndTheAnnualDue(t *testing.T) {
 	m := newMgmt(t)
 	ctx := context.Background()
 	in := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "A BASICA"),
-		IssuedDate: date("2026-02-01"), Year: 2026}
+		Year: 2026}
 	if _, err := m.svc.Create(ctx, in); !errors.Is(err, licenses.ErrPaymentRequired) {
 		t.Errorf("without a payment: expected ErrPaymentRequired, got %v", err)
 	}
@@ -167,7 +167,7 @@ func TestALicenseOfTheClubNeedsItsPaymentAndTheAnnualDue(t *testing.T) {
 	}
 	// A payment for a license that costs nothing makes no sense.
 	free := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
-		IssuedDate: date("2026-02-01"), Year: 2026, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
+		Year: 2026, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
 	if _, err := m.svc.Create(ctx, free); !errors.Is(err, licenses.ErrNothingToPay) {
 		t.Errorf("expected ErrNothingToPay, got %v", err)
 	}
@@ -219,7 +219,7 @@ func TestALicenseTheClubDoesNotProcessIsRecordedAsDone(t *testing.T) {
 	}
 	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{
 		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FERM (Murciana)"),
-		IssuedDate: date("2026-02-01"), Year: 2026, DeliveredOn: &day}); !errors.Is(err, licenses.ErrNotDeliverable) {
+		Year: 2026, DeliveredOn: &day}); !errors.Is(err, licenses.ErrNotDeliverable) {
 		t.Errorf("expected ErrNotDeliverable when entering it, got %v", err)
 	}
 	if got, err := m.svc.SetProgress(context.Background(), l.ID, &day, nil); err != nil || got.ProcessedOn == nil || !got.ProcessedOn.Equal(day) {
@@ -227,7 +227,7 @@ func TestALicenseTheClubDoesNotProcessIsRecordedAsDone(t *testing.T) {
 	}
 	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{
 		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FERM (Murciana)"),
-		IssuedDate: date("2026-02-01"), Year: 2025, Price: price(5)}); !errors.Is(err, licenses.ErrPriceNotAllowed) {
+		Year: 2025, Price: price(5)}); !errors.Is(err, licenses.ErrPriceNotAllowed) {
 		t.Errorf("expected ErrPriceNotAllowed, got %v", err)
 	}
 }
@@ -247,7 +247,7 @@ func TestOnlyTheClubsLicensesAreLimitedToOneAYear(t *testing.T) {
 	// Licenses the club does not process: any number in a year, with or without the club's.
 	for _, name := range []string{"FAE (Andaluza)", "FERM (Murciana)", "A PLUS", "Otra"} {
 		in := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, name),
-			IssuedDate: date("2026-02-01"), Year: 2026}
+			Year: 2026}
 		if name == "Otra" {
 			in.OtherDetail = new("Federación X")
 		}
@@ -278,7 +278,7 @@ func TestOnlyTheClubsLicensesAreLimitedToOneAYear(t *testing.T) {
 		}
 	}
 	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "ASEDEB"),
-		IssuedDate: date("2026-02-01"), Year: 2026, ExtendsLicenseID: &base.ID}); !errors.Is(err, licenses.ErrNotAnExtension) {
+		Year: 2026, ExtendsLicenseID: &base.ID}); !errors.Is(err, licenses.ErrNotAnExtension) {
 		t.Errorf("a license the club does not process is no extension, got %v", err)
 	}
 }
@@ -298,7 +298,7 @@ func TestAnExtensionCostsTheDifferenceAndFollowsTheRules(t *testing.T) {
 	}
 	other := testutil.InsertUser(t, m.tx, "")
 	if _, err := m.svc.Create(context.Background(), licenses.CreateInput{UserID: other.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "B PLUS"),
-		IssuedDate: date("2026-02-01"), Year: 2026, ExtendsLicenseID: &base.ID}); !errors.Is(err, licenses.ErrNotActiveMember) && !errors.Is(err, licenses.ErrInvalidExtension) {
+		Year: 2026, ExtendsLicenseID: &base.ID}); !errors.Is(err, licenses.ErrNotActiveMember) && !errors.Is(err, licenses.ErrInvalidExtension) {
 		t.Errorf("another person's license cannot be extended, got %v", err)
 	}
 	ext, err := m.request(t, "B PLUS", &base.ID)
@@ -357,7 +357,7 @@ func TestProgressAndPayment(t *testing.T) {
 	}
 
 	free, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
-		IssuedDate: date("2025-02-01"), Year: 2025})
+		Year: 2025})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestRecordPaymentAccountRules(t *testing.T) {
 	ctx := context.Background()
 	l := m.unpaidRequest(t, "A BASICA")
 	free, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "FAE (Andaluza)"),
-		IssuedDate: date("2025-02-01"), Year: 2025})
+		Year: 2025})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,12 +479,12 @@ func TestPricesAreSetForEachYear(t *testing.T) {
 	id := testutil.LicenseTypeID(t, m.tx, "A BASICA")
 
 	// Before the first price the club cannot take a request.
-	if _, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2024-12-01"), Year: 2024,
+	if _, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, Year: 2024,
 		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}); !errors.Is(err, licenses.ErrNoPriceForYear) {
 		t.Errorf("expected ErrNoPriceForYear before the first price, got %v", err)
 	}
 	// 2027 has no price of its own: the one of 2026 holds until it is changed.
-	held, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027,
+	held, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, Year: 2027,
 		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}})
 	if err != nil || held.Price == nil || *held.Price != 30 {
 		t.Errorf("expected the 2026 price to hold in 2027, got %+v, %v", held, err)
@@ -495,7 +495,7 @@ func TestPricesAreSetForEachYear(t *testing.T) {
 	if _, err := m.svc.SetPrice(ctx, id, 2027, price(40)); err != nil {
 		t.Fatal(err)
 	}
-	l, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, IssuedDate: date("2026-12-01"), Year: 2027,
+	l, err := m.svc.Create(ctx, licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: id, Year: 2027,
 		Payment: &licenses.RecordPaymentInput{AccountID: m.cash}})
 	if err != nil || l.Price == nil || *l.Price != 40 {
 		t.Errorf("expected the 2027 price, got %+v, %v", l, err)
@@ -565,9 +565,23 @@ func TestAMemberOnLeaveAllYearHasNoLicenseOfTheClub(t *testing.T) {
 	}
 	// Only the leave's year: the year before, with no leave, is as usual.
 	in := licenses.CreateInput{UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "A BASICA"),
-		IssuedDate: date("2025-02-01"), Year: 2025, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
+		Year: 2025, Payment: &licenses.RecordPaymentInput{AccountID: m.cash}}
 	if _, err := m.svc.Create(ctx, in); err != nil {
 		t.Errorf("2025 is not a year on leave: %v", err)
+	}
+}
+
+// A license of a type the club does not process with no date is processed today.
+func TestAnotherFederationsLicenseWithNoDateIsProcessedToday(t *testing.T) {
+	m := newMgmt(t)
+	l, err := m.svc.Create(context.Background(), licenses.CreateInput{
+		UserID: m.person.ID, LicenseTypeID: testutil.LicenseTypeID(t, m.tx, "ZERO"), Year: 2026,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.ProcessedOn == nil || l.ProcessedOn.Format("2006-01-02") != time.Now().Format("2006-01-02") {
+		t.Errorf("processed_on = %v, want today", l.ProcessedOn)
 	}
 }
 
@@ -639,7 +653,7 @@ func TestHandlerManagement(t *testing.T) {
 		t.Fatalf("set the 2025 price: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPost, fmt.Sprintf("/api/v1/users/%s/licenses", person.Login), admin,
-		map[string]any{"license_type_id": typeID, "issued_date": "2024-01-01", "year": 2024}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "no_price_for_year") {
+		map[string]any{"license_type_id": typeID, "processed_on": "2024-01-01", "year": 2024}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "no_price_for_year") {
 		t.Errorf("expected 409 no_price_for_year, got %d: %s", rec.Code, rec.Body.String())
 	}
 	if rec := doRequest(mux, http.MethodPut, typePath+"/prices/2026", board, map[string]any{"price": 30}); rec.Code != http.StatusForbidden {
@@ -656,7 +670,7 @@ func TestHandlerManagement(t *testing.T) {
 	}
 
 	licensesPath := fmt.Sprintf("/api/v1/users/%s/licenses", person.Login)
-	newLicense := map[string]any{"license_type_id": typeID, "issued_date": "2026-01-01", "year": 2026}
+	newLicense := map[string]any{"license_type_id": typeID, "year": 2026}
 	// The club takes a license from somebody who has paid the annual due, and paid for it.
 	if rec := doRequest(mux, http.MethodPost, licensesPath, admin, newLicense); rec.Code != http.StatusConflict ||
 		!strings.Contains(rec.Body.String(), "due_not_paid") {

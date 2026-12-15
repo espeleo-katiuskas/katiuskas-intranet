@@ -501,7 +501,7 @@ type entryBody struct {
 // transactionBody is shared by createTransaction/updateTransaction —
 // occurred_at decodes straight into time.Time (encoding/json parses
 // RFC 3339 natively), unlike the plain YYYY-MM-DD "date" fields
-// elsewhere in this API (activities.start_date, licenses.issued_date,
+// elsewhere in this API (activities.start_date, licenses.processed_on,
 // ...), which need a manual time.Parse since RFC 3339 isn't what those
 // represent. occurred_at is a real timestamp, not just a date, so the
 // default format is exactly what's wanted here.

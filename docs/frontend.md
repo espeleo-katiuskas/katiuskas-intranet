@@ -2901,11 +2901,15 @@ none every type is offered. The dialog also reads the person's dues (`GET /users
   `payment-accounts.js`), and its button says "Pagar y guardar"; if the person has a processed
   license of the club that year that the chosen type can extend, "Ampliación de" offers it, and the
   price shown is the difference. For any other type it says that it is recorded as done, with no
-  price and no delivery. The API's refusals (a second license that year, an age out of the range, no
-  price for the year, no annual due…) show with their own text in `error-texts.js`.
+   price and no delivery. A license of the club is processed later (with "Gestionar"), so for those
+  the dialog has no date of its own: only "Fecha del cobro". For any other type it asks "Fecha de
+  tramitación", the day it was obtained (`processed_on`). The date of a license is always its
+  processing date: the federation receives the request that day and the person is federated from it.
+  The API's refusals (a second license that year, an age out of the range, no price for the year, no
+  annual due…) show with their own text in `error-texts.js`.
 - In the "Historial como socio" a license says its state after its type, and has "Gestionar" (the
-  dialog above, which also deletes it) and "Editar" (its type, year and date). `/perfil` shows the
-  same state, with no buttons.
+  dialog above, which also deletes it) and "Editar" (its type and year: its dates are set in
+  "Gestionar"). `/perfil` shows the same state, with no buttons.
 - Licenses can still be registered from the transaction that paid them on `/cuenta`, as above.
 
 ## Loading data in parallel

@@ -356,8 +356,9 @@ Directiva).
   nor delivered until `PUT /licenses/{id}/progress` says so. A license of any other type is
   recorded as processed (obtained) on its date, with no price, no payment and no delivery
   (`delivered_on` is refused: `license_not_deliverable`). The type may limit the age (the year
-  of the license minus the year of birth). See "Licenses" in `architecture.md`.
-  - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`, `transaction_id`,
+  of the license minus the year of birth). See "Licenses" in `architecture.md`. The date of a
+  license is `processed_on`: for any other type, the day it was obtained (today if left out).
+  - body: `license_type_id*`, `other_detail`, `year*`, `transaction_id`,
     `account_id`, `income_account_id`, `occurred_on`, `extends_license_id`, `price`,
     `processed_on`, `delivered_on`
   - returns: 201 `License`
@@ -370,7 +371,7 @@ Directiva).
     `license_in_year`, `extended_not_processed`, `already_extended`, `not_an_extension`,
     `delivered_not_processed`, `license_not_deliverable`, `no_price_for_year`, `age_out_of_range`
 - **PUT** `/licenses/{id}` — *Admin*. Corrects a license.
-  - body: `license_type_id*`, `other_detail`, `issued_date*`, `year*`
+  - body: `license_type_id*`, `other_detail`, `year*` (the dates are set with `/progress`)
   - returns: 200 `License`
   - errors: 400 `invalid_id`, `invalid_body`, `missing_fields`, `invalid_date`,
     `invalid_license_type`, `invalid_other_detail`
@@ -1678,7 +1679,7 @@ Nested fields:
 | `last_due_paid_at` | datetime |
 | `license_type` | text |
 | `license_year` | integer |
-| `license_issued_date` | date |
+| `license_processed_on` | date |
 | `created_at` | datetime |
 
 ### `MemberListing`
@@ -1827,7 +1828,6 @@ Nested fields:
 | `license_type_id` | integer |
 | `type` | text |
 | `other_detail` | text |
-| `issued_date` | date |
 | `year` | integer |
 | `valid_until` | date |
 | `transaction_id` | integer |

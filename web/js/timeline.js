@@ -108,7 +108,8 @@ async function loadTimelineData(login, memberships) {
   for (const l of licenses) {
     const status = licenseStatusText(l);
     events.push({
-      date: l.issued_date,
+      // The day it was processed; until then, the day it was paid or, with no payment, entered.
+      date: `${(l.processed_on ?? l.paid_on ?? l.created_at).slice(0, 10)}T00:00:00Z`,
       type: 'license',
       license: l,
       reason: status ? `${l.type} — ${status}` : l.type,
@@ -118,7 +119,7 @@ async function loadTimelineData(login, memberships) {
   const dues = await apiFetch(`/users/${login}/dues`).catch(() => []);
   for (const d of dues) {
     // Same midnight-UTC shape every other event's date has (an alta's
-    // start_date, a license's issued_date): the sort below compares these
+    // start_date, a license's processed_on): the sort below compares these
     // as plain strings, so a bare "YYYY-MM-DD" would sort before an alta
     // dated the very same day instead of tying with it, and the
     // same-day tie-break (alta first) would never get to apply.

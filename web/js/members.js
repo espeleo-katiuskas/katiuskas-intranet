@@ -202,7 +202,7 @@ const membershipStatusColumn = {
 };
 
 // Same reasoning — a plain member's own MemberListing carries
-// license_type too now (just the type, not the issued/valid-until
+// license_type too now (just the type, not the processed/valid-until
 // dates admin/board still get).
 const licenseTypeColumn = {
   ...textColumn('license_type', 'Tipo de licencia', (p) => p.license_type ?? ''),

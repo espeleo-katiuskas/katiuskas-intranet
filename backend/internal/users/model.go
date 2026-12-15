@@ -164,12 +164,12 @@ type User struct {
 	// December 31st of LicenseYear, so there's no end date; LicenseYear
 	// is there so the year the type refers to is explicit. Not settable
 	// through this package, only through POST /users/{login}/licenses.
-	// LicenseType and LicenseYear (not LicenseIssuedDate) are also exposed
+	// LicenseType and LicenseYear (not LicenseProcessedOn) are also exposed
 	// on MemberListing (see ForMemberListing): having a LicenseType *is*
 	// being federated this year.
-	LicenseType       *string    `json:"license_type,omitempty"`
-	LicenseYear       *int       `json:"license_year,omitempty"`
-	LicenseIssuedDate *time.Time `json:"license_issued_date,omitempty"`
+	LicenseType        *string    `json:"license_type,omitempty"`
+	LicenseYear        *int       `json:"license_year,omitempty"`
+	LicenseProcessedOn *time.Time `json:"license_processed_on,omitempty"`
 	// LastDueYear/LastDuePaidAt are the latest year the person has paid
 	// their cuota (see memberships.Service.LatestDue) and the date that
 	// payment was made — both absent if they've never paid one. Only
@@ -264,7 +264,7 @@ type Identity struct {
 // the club — just enough to see who's a socio, since when, to whom,
 // whether they're currently on a temporary leave, and which kind of
 // federative license they have (just the type —
-// LicenseIssuedDate stays admin/board-only — only a license for the
+// LicenseProcessedOn stays admin/board-only — only a license for the
 // current year counts, so having one is being federated), and the latest year they've paid their cuota
 // (LastDueYear; the date they paid it, LastDuePaidAt, stays
 // admin/board-only).

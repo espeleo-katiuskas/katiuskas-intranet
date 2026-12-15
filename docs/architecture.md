@@ -641,9 +641,15 @@ validation lives in `licenses.Service.Create`, because a `CHECK` cannot reach
 `license_types.is_other` from another table. The catalog (which types exist) is in
 [`database.md`](database.md).
 
-**Year and payment**
+**Dates, year and payment**
 
-- `year` is the calendar year it actually covers, not always that of `issued_date` (a license
+- A license of the club has these dates, in this order: it is asked for when it is paid (the date
+  of the payment, which is the transaction's), processed when the club sends the request to the
+  federation (`processed_on`) and delivered when it reaches the member (`delivered_on`). The date
+  of the license is `processed_on`: it is when the federation receives the request, and from then
+  on the person is federated. A license not processed yet has no date of its own. One of any other
+  type has a single date, when it was obtained, which is its `processed_on`.
+- `year` is the calendar year it actually covers, not always that of its date (a license
   requested in December usually covers the following year). It is valid until December 31st of its
   `year`: `valid_until` is computed in Go and never stored, like the age category.
 - `transaction_id` points at the transaction that paid for it (see "Accounting"). `PUT
@@ -692,9 +698,9 @@ there is no flag. `Service.Create` decides what a new license is from its type:
 - It is only entered for somebody who is up to date with their payments: who has the annual due
   of the license's year, paid or exempt (`due_not_paid`), and not on temporary leave every day of
   that year, which the club does not process a license for (`on_leave`).
-- Any other type is a license obtained elsewhere that is only being recorded: no price (sending
-  one is `price_not_allowed`) and `processed_on` is its `issued_date`: that is its only date,
-  because it has no delivery either (`delivered_on` stays null and sending one is
+- Any other type is a license obtained elsewhere that is only being recorded: no price (sending one
+  is `price_not_allowed`) and `processed_on` is the date it was obtained (today if none is sent):
+  its only date, because it has no delivery either (`delivered_on` stays null and sending one is
   `license_not_deliverable`).
 
 **Age**
@@ -739,7 +745,7 @@ licenses.
   `internal/accounting`, and it goes last, after everything that depends only on the request.
 - A license can only be assigned to somebody who was a member at some moment of the license's year
   (`year`; `memberships.Service.WasMemberDuringYear`), not necessarily right now nor on the day of
-  `issued_date`. That is why a license can be recorded for a year in which somebody was indeed a
+  its processing. That is why a license can be recorded for a year in which somebody was indeed a
   member after they have left, or with a date earlier than their joining of that year. With a year
   that touches no member period, 409 `not_active_member`.
 

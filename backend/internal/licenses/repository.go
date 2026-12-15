@@ -20,7 +20,7 @@ var (
 	// an existing transaction — every license has to be tied to the
 	// payment that recorded it (migration
 	// 00014_membership_dues_and_license_payments.sql), so unlike
-	// OtherDetail/IssuedDate this can't just be left off.
+	// OtherDetail this can't just be left off.
 	ErrUnknownTransaction = errors.New("transaction_id does not name an existing transaction")
 	// ErrTransactionNotForLicenses means the transaction exists but none
 	// of its entries is posted to an account flagged allows_licenses
@@ -52,7 +52,7 @@ func NewRepository(pool db.PGX) *Repository {
 
 // validUntil is December 31 of the license's own Year — a license is
 // annual, valid through the end of whichever calendar year it actually
-// covers (not necessarily the year it was issued in — see the package
+// covers (not necessarily the year it was paid in — see the package
 // doc comment).
 func validUntil(year int) time.Time {
 	return time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)
@@ -65,7 +65,7 @@ func displayType(name string, otherDetail *string) string {
 	return name
 }
 
-const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
+const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_detail, l.year,
 	l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
 	(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
 	EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)`
@@ -73,6 +73,10 @@ const licenseColumns = `l.id, l.user_id, l.license_type_id, lt.name, l.other_det
 // canProcessSQL works out whether the club processes the type of license_types: it has a price in
 // some year. There is no column for it.
 const canProcessSQL = `EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = license_types.id)`
+
+// licenseDateSQL is the date a license is put in order by: the day it was processed, which is the
+// date of the license itself, or the day it was entered while it has not been.
+const licenseDateSQL = `COALESCE(l.processed_on, l.created_at::date)`
 
 const licenseFrom = `FROM licenses l JOIN license_types lt ON lt.id = l.license_type_id`
 
@@ -88,7 +92,7 @@ func scanLicense(row scanner, withLogin bool) (License, error) {
 	if withLogin {
 		dest = append(dest, &l.UserLogin)
 	}
-	dest = append(dest, &l.LicenseTypeID, &name, &l.OtherDetail, &l.IssuedDate, &l.Year,
+	dest = append(dest, &l.LicenseTypeID, &name, &l.OtherDetail, &l.Year,
 		&l.TransactionID, &l.CreatedAt, &l.Price, &l.ProcessedOn, &l.DeliveredOn, &l.ExtendsLicenseID, &l.PaidOn, &l.ClubProcessed)
 	if err := row.Scan(dest...); err != nil {
 		return l, err
@@ -351,11 +355,11 @@ func (r *Repository) TransactionAllowsLicenses(ctx context.Context, transactionI
 func (r *Repository) Create(ctx context.Context, in CreateInput) (License, error) {
 	var id int64
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO licenses (user_id, license_type_id, other_detail, issued_date, year, transaction_id,
+		INSERT INTO licenses (user_id, license_type_id, other_detail, year, transaction_id,
 			price, processed_on, delivered_on, extends_license_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		RETURNING id
-	`, in.UserID, in.LicenseTypeID, in.OtherDetail, in.IssuedDate, in.Year, in.TransactionID,
+	`, in.UserID, in.LicenseTypeID, in.OtherDetail, in.Year, in.TransactionID,
 		in.Price, in.ProcessedOn, in.DeliveredOn, in.ExtendsLicenseID,
 	).Scan(&id)
 	if err != nil {
@@ -370,9 +374,9 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (License, error
 
 func (r *Repository) Update(ctx context.Context, id int64, in UpdateInput) (License, error) {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE licenses SET license_type_id=$1, other_detail=$2, issued_date=$3, year=$4
-		WHERE id=$5
-	`, in.LicenseTypeID, in.OtherDetail, in.IssuedDate, in.Year, id)
+		UPDATE licenses SET license_type_id=$1, other_detail=$2, year=$3
+		WHERE id=$4
+	`, in.LicenseTypeID, in.OtherDetail, in.Year, id)
 	if err != nil {
 		return License{}, err
 	}
@@ -455,7 +459,7 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 // it in from), ordered by that person's name.
 func (r *Repository) ListByTransaction(ctx context.Context, transactionID int64) ([]License, error) {
 	return r.queryLicenses(ctx, true, `
-		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
+		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.year,
 			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
 			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
 			EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)
@@ -463,7 +467,7 @@ func (r *Repository) ListByTransaction(ctx context.Context, transactionID int64)
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id
 		WHERE l.transaction_id = $1
-		ORDER BY u.first_name, u.last_name, l.issued_date
+		ORDER BY u.first_name, u.last_name, `+licenseDateSQL+`
 	`, transactionID)
 }
 
@@ -482,7 +486,7 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]License, error) {
 			AND EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)`
 	}
 	return r.queryLicenses(ctx, true, `
-		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.issued_date, l.year,
+		SELECT l.id, l.user_id, u.login, l.license_type_id, lt.name, l.other_detail, l.year,
 			l.transaction_id, l.created_at, l.price, l.processed_on, l.delivered_on, l.extends_license_id,
 			(SELECT t.occurred_at FROM transactions t WHERE t.id = l.transaction_id),
 			EXISTS (SELECT 1 FROM license_type_prices p WHERE p.license_type_id = l.license_type_id)
@@ -490,7 +494,7 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]License, error) {
 		JOIN users u ON u.id = l.user_id
 		JOIN license_types lt ON lt.id = l.license_type_id
 		WHERE ($1 = 0 OR l.year = $1)`+where+`
-		ORDER BY l.year DESC, u.first_name, u.last_name, l.issued_date, l.id
+		ORDER BY l.year DESC, u.first_name, u.last_name, `+licenseDateSQL+`, l.id
 	`, f.Year)
 }
 
@@ -503,7 +507,7 @@ func (r *Repository) ListForYear(ctx context.Context, userIDs []int64, year int)
 		SELECT `+licenseColumns+` `+licenseFrom+`
 		WHERE l.user_id = ANY($1) AND l.year = $2 AND l.processed_on IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM licenses e WHERE e.extends_license_id = l.id AND e.processed_on IS NOT NULL)
-		ORDER BY l.user_id, l.issued_date DESC, l.id DESC
+		ORDER BY l.user_id, l.processed_on DESC, l.id DESC
 	`, userIDs, year)
 	if err != nil {
 		return nil, err
@@ -530,6 +534,6 @@ func (r *Repository) ListManagedByUserYear(ctx context.Context, userID int64, ye
 func (r *Repository) ListByUser(ctx context.Context, userID int64) ([]License, error) {
 	return r.queryLicenses(ctx, false, `
 		SELECT `+licenseColumns+` `+licenseFrom+`
-		WHERE l.user_id = $1 ORDER BY l.issued_date DESC, l.id DESC
+		WHERE l.user_id = $1 ORDER BY `+licenseDateSQL+` DESC, l.id DESC
 	`, userID)
 }

@@ -19,7 +19,7 @@ func TestServiceCreateRejectsSomeoneWhoWasNeverAMember(t *testing.T) {
 	typeID := testutil.LicenseTypeID(t, tx, "A BASICA")
 
 	_, err := svc.Create(context.Background(), licenses.CreateInput{
-		UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+		UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if !errors.Is(err, licenses.ErrNotActiveMember) {
 		t.Errorf("expected ErrNotActiveMember, got %v", err)
 	}
@@ -43,7 +43,7 @@ func TestServiceCreateRejectsSomeoneWhoHasLeft(t *testing.T) {
 	}
 
 	_, err = svc.Create(ctx, licenses.CreateInput{
-		UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+		UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if !errors.Is(err, licenses.ErrNotActiveMember) {
 		t.Errorf("expected ErrNotActiveMember, got %v", err)
 	}
@@ -71,7 +71,7 @@ func TestServiceCreateAllowsALicenseDatedDuringAPastMembershipPeriod(t *testing.
 	}
 
 	l, err := svc.Create(ctx, licenses.CreateInput{
-		UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2023-06-01"), Year: 2023, TransactionID: new(testutil.InsertTransaction(t, tx))})
+		UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2023-06-01")), Year: 2023, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("expected the license to be created despite the person no longer being a member, got %v", err)
 	}
@@ -93,7 +93,7 @@ func TestServiceCreateAllowsACurrentlyActiveMember(t *testing.T) {
 	}
 
 	l, err := svc.Create(ctx, licenses.CreateInput{
-		UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+		UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("expected the license to be created, got %v", err)
 	}
@@ -116,7 +116,7 @@ func TestServiceCreateRejectsUnknownLicenseType(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 
-	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: 999999, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: 999999, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if !errors.Is(err, licenses.ErrTypeNotFound) {
 		t.Errorf("expected ErrTypeNotFound, got %v", err)
 	}
@@ -134,13 +134,13 @@ func TestServiceCreateRequiresOtherDetailForTheOtraType(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 
-	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: otraID, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: otraID, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if !errors.Is(err, licenses.ErrOtherDetailRequired) {
 		t.Errorf("expected ErrOtherDetailRequired, got %v", err)
 	}
 
 	detail := "FME"
-	l, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: otraID, OtherDetail: &detail, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	l, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: otraID, OtherDetail: &detail, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("expected the license to be created with other_detail, got %v", err)
 	}
@@ -162,7 +162,7 @@ func TestServiceCreateRejectsOtherDetailForANonOtraType(t *testing.T) {
 	}
 
 	detail := "unwanted"
-	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, OtherDetail: &detail, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	_, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, OtherDetail: &detail, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if !errors.Is(err, licenses.ErrOtherDetailNotAllowed) {
 		t.Errorf("expected ErrOtherDetailNotAllowed, got %v", err)
 	}
@@ -180,17 +180,17 @@ func TestServiceUpdateEnforcesTheSameOtherDetailRuleAsCreate(t *testing.T) {
 	if _, err := membershipsService.Create(ctx, memberships.CreateInput{UserID: person.ID, StartDate: date("2020-01-01")}); err != nil {
 		t.Fatalf("create membership: %v", err)
 	}
-	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	if _, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: otraID, IssuedDate: date("2026-01-01"), Year: 2026}); !errors.Is(err, licenses.ErrOtherDetailRequired) {
+	if _, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: otraID, Year: 2026}); !errors.Is(err, licenses.ErrOtherDetailRequired) {
 		t.Errorf("expected ErrOtherDetailRequired, got %v", err)
 	}
 
 	detail := "FME"
-	updated, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: otraID, OtherDetail: &detail, IssuedDate: date("2026-01-01"), Year: 2026})
+	updated, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: otraID, OtherDetail: &detail, Year: 2026})
 	if err != nil {
 		t.Fatalf("expected the update to succeed with other_detail, got %v", err)
 	}
@@ -215,7 +215,7 @@ func TestServiceUpdateSucceedsEvenAfterMembershipEnded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create membership: %v", err)
 	}
-	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, IssuedDate: date("2020-06-01"), Year: 2020, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, ProcessedOn: at(date("2020-06-01")), Year: 2020, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("create license: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestServiceUpdateSucceedsEvenAfterMembershipEnded(t *testing.T) {
 		t.Fatalf("end membership: %v", err)
 	}
 
-	if _, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: typeB1, IssuedDate: date("2020-06-01"), Year: 2020}); err != nil {
+	if _, err := svc.Update(ctx, created.ID, licenses.UpdateInput{LicenseTypeID: typeB1, Year: 2020}); err != nil {
 		t.Errorf("expected the correction to succeed for a former member, got %v", err)
 	}
 }
@@ -240,7 +240,7 @@ func TestServiceDelete(t *testing.T) {
 	if _, err := membershipsService.Create(ctx, memberships.CreateInput{UserID: person.ID, StartDate: date("2020-01-01")}); err != nil {
 		t.Fatalf("create membership: %v", err)
 	}
-	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, IssuedDate: date("2026-01-01"), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, ProcessedOn: at(date("2026-01-01")), Year: 2026, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -316,10 +316,10 @@ func TestServiceCurrentByUserReturnsThisYearsLicense(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 	year := time.Now().Year()
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, IssuedDate: time.Date(year-1, 1, 1, 0, 0, 0, 0, time.UTC), Year: year - 1, TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeA, ProcessedOn: at(time.Date(year-1, 1, 1, 0, 0, 0, 0, time.UTC)), Year: year - 1, TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
 		t.Fatalf("create last year's license: %v", err)
 	}
-	thisYears, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeB, IssuedDate: time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC), Year: year, TransactionID: new(testutil.InsertTransaction(t, tx))})
+	thisYears, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeB, ProcessedOn: at(time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)), Year: year, TransactionID: new(testutil.InsertTransaction(t, tx))})
 	if err != nil {
 		t.Fatalf("create this year's license: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestIsCurrentlyFederatedTrueForALicenseIssuedThisYear(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 	thisYear := time.Date(time.Now().Year(), 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, IssuedDate: thisYear, Year: thisYear.Year(), TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(thisYear), Year: thisYear.Year(), TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
 		t.Fatalf("create license: %v", err)
 	}
 
@@ -392,7 +392,7 @@ func TestIsCurrentlyFederatedFalseForAnExpiredLicense(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 	lastYear := time.Date(time.Now().Year()-1, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, IssuedDate: lastYear, Year: lastYear.Year(), TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(lastYear), Year: lastYear.Year(), TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
 		t.Fatalf("create license: %v", err)
 	}
 
@@ -428,7 +428,7 @@ func TestServiceCreateRejectsATransactionWithoutALicensesAccount(t *testing.T) {
 			}
 
 			_, err := svc.Create(ctx, licenses.CreateInput{
-				UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026,
+				UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026,
 				TransactionID: new(testutil.InsertTransactionOn(t, tx, c.allowsDues, c.allowsLicens))})
 			if !errors.Is(err, licenses.ErrTransactionNotForLicenses) {
 				t.Errorf("expected ErrTransactionNotForLicenses, got %v", err)
@@ -449,7 +449,7 @@ func TestServiceCreateAcceptsATransactionOnALicensesAccountThatIsNotAlsoForDues(
 	}
 
 	if _, err := svc.Create(ctx, licenses.CreateInput{
-		UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026,
+		UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026,
 		TransactionID: new(testutil.InsertTransactionOn(t, tx, false, true))}); err != nil {
 		t.Errorf("expected a licenses-only account to be enough, got %v", err)
 	}
@@ -473,7 +473,7 @@ func TestCurrentByUserIgnoresALaterLicenseForNextYear(t *testing.T) {
 		issued time.Time
 		year   int
 	}{{time.Date(year, 1, 10, 0, 0, 0, 0, time.UTC), year}, {time.Date(year, 1, 11, 0, 0, 0, 0, time.UTC), year + 1}} {
-		if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, IssuedDate: l.issued, Year: l.year, TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
+		if _, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(l.issued), Year: l.year, TransactionID: new(testutil.InsertTransaction(t, tx))}); err != nil {
 			t.Fatalf("create license: %v", err)
 		}
 	}
@@ -505,10 +505,10 @@ func TestServiceCreateOnlyNeedsMembershipAtSomePointOfTheYear(t *testing.T) {
 	if _, err := membershipsService.Create(ctx, memberships.CreateInput{UserID: joinedLater.ID, StartDate: date("2026-06-01")}); err != nil {
 		t.Fatalf("create membership: %v", err)
 	}
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: joinedLater.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-10"), Year: 2026}); err != nil {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: joinedLater.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-10")), Year: 2026}); err != nil {
 		t.Errorf("expected a license issued before joining, in the year they joined, to be accepted, got %v", err)
 	}
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: joinedLater.ID, LicenseTypeID: typeID, IssuedDate: date("2026-07-01"), Year: 2025}); !errors.Is(err, licenses.ErrNotActiveMember) {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: joinedLater.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-07-01")), Year: 2025}); !errors.Is(err, licenses.ErrNotActiveMember) {
 		t.Errorf("expected a license for the year before they joined to be rejected, got %v", err)
 	}
 
@@ -521,10 +521,10 @@ func TestServiceCreateOnlyNeedsMembershipAtSomePointOfTheYear(t *testing.T) {
 	if _, err := membershipsService.Update(ctx, m.ID, memberships.UpdateInput{StartDate: m.StartDate, EndDate: &end}); err != nil {
 		t.Fatalf("end membership: %v", err)
 	}
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: leftEarly.ID, LicenseTypeID: typeID, IssuedDate: date("2025-01-05"), Year: 2024}); err != nil {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: leftEarly.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2025-01-05")), Year: 2024}); err != nil {
 		t.Errorf("expected 2024's license, issued after they left in 2024, to be accepted, got %v", err)
 	}
-	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: leftEarly.ID, LicenseTypeID: typeID, IssuedDate: date("2024-02-01"), Year: 2025}); !errors.Is(err, licenses.ErrNotActiveMember) {
+	if _, err := svc.Create(ctx, licenses.CreateInput{UserID: leftEarly.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2024-02-01")), Year: 2025}); !errors.Is(err, licenses.ErrNotActiveMember) {
 		t.Errorf("expected a license for a year after they left to be rejected, got %v", err)
 	}
 }
@@ -541,7 +541,7 @@ func TestServiceCreateWithoutATransaction(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 
-	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: testutil.LicenseTypeID(t, tx, "A BASICA"), IssuedDate: date("2026-01-01"), Year: 2026})
+	created, err := svc.Create(ctx, licenses.CreateInput{UserID: person.ID, LicenseTypeID: testutil.LicenseTypeID(t, tx, "A BASICA"), ProcessedOn: at(date("2026-01-01")), Year: 2026})
 	if err != nil {
 		t.Fatalf("create without a transaction: %v", err)
 	}
@@ -569,7 +569,7 @@ func TestServiceCreateStillChecksAGivenTransaction(t *testing.T) {
 		t.Fatalf("create membership: %v", err)
 	}
 
-	in := licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, IssuedDate: date("2026-01-01"), Year: 2026}
+	in := licenses.CreateInput{UserID: person.ID, LicenseTypeID: typeID, ProcessedOn: at(date("2026-01-01")), Year: 2026}
 	in.TransactionID = new(int64(999999))
 	if _, err := svc.Create(ctx, in); !errors.Is(err, licenses.ErrUnknownTransaction) {
 		t.Errorf("expected ErrUnknownTransaction, got %v", err)
