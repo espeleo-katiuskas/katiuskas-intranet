@@ -2465,6 +2465,21 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - Above the table are a "Buscar en la descripción" box with a Desde/Hasta filter (the
   `limit`/`offset`/`from`/`to`/`q` query parameters of that route, applied with "Filtrar").
 
+#### A link to one transaction
+
+- `/cuenta?id=<account>#transaccion-<transaction>` opens the page of that account with the
+  transaction's detail open, as if somebody had pressed "Ver más" until the row showed up,
+  scrolled to it and clicked it. `transactionLink(accountId, transactionId)` in `account-tree.js`
+  builds it, for the pages that want to link to a transaction.
+- `revealTransaction` (`account.js`) runs once the first page is loaded and again on
+  `hashchange`: it loads more pages (the filters are the ones in force, none when the page
+  opens) until the row is there, centers it and expands it, unless it already is. If the
+  transaction is not among the account's entries (it belongs to another account, or does not
+  exist) it says so with an error and leaves the list as it is. For a group the row is one of
+  its descendants' entries, so the link may use the group's id.
+- Nothing is asked of the API for this: the transaction is found by paging through
+  `GET /accounts/{id}/transactions`, so a very old one in a long ledger takes several requests.
+
 #### Row detail
 
 - Clicking a ledger row (`tr.entry-row`, `toggleEntryDetail`) expands a detail row right below it.

@@ -1186,6 +1186,25 @@ newTransactionForm.addEventListener('submit', async (event) => {
   }
 });
 
+// A link to one transaction (`transactionLink`, fragment `#transaccion-<id>`) does by itself what
+// a person would do: "Ver más" until the row shows up, scroll to it and open its detail. The
+// filters are the ones in force (none when the page opens), so it asks for the same pages.
+async function revealTransaction() {
+  const id = /^#transaccion-(\d+)$/.exec(location.hash)?.[1];
+  if (!id) return;
+  const rowOf = () => entriesTableBody.querySelector(`tr.entry-row[data-entry-row="${id}"]`);
+  while (!rowOf() && !entriesLoadMore.hidden) await loadEntries({ append: true });
+  const row = rowOf();
+  if (!row) {
+    showError('Esa transacción no aparece en esta cuenta.');
+    return;
+  }
+  row.scrollIntoView({ block: 'center' });
+  if (row.getAttribute('aria-expanded') !== 'true') await toggleEntryDetail(row);
+}
+window.addEventListener('hashchange', revealTransaction);
+
 // Independent requests: all go out at once.
 accountsReady = loadAccount();
 await Promise.all([accountsReady, loadEntries(), loadCatalogs()]);
+await revealTransaction();

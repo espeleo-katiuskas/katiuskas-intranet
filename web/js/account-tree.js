@@ -94,7 +94,15 @@ function accountingErrorText(err) {
   return accountingErrors[err.code] ?? err.message;
 }
 
+// The address of one transaction on the page of one of its accounts: the page lists the ledger up
+// to the transaction and leaves its detail open, as if somebody had scrolled to it and clicked it.
+// The fragment is read by `account.js` (`revealTransaction`); `accountId` may also be a group's.
+function transactionLink(accountId, transactionId) {
+  return `/cuenta?id=${accountId}#transaccion-${transactionId}`;
+}
+
 export {
+  transactionLink,
   accountingErrorText,
   childrenByParent,
   flattenAccountTree,
