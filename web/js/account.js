@@ -51,6 +51,7 @@ const accountId = queryId();
 if (accountId === null) await stopAsNotFound();
 
 let allAccounts = []; // from the last GET /accounts — reused by every "otra cuenta" picker on this page, new-transaction and edit alike
+let editingTransactionDate = null; // the date it had when the dialog opened, to know if it moved
 let editingTransactionId = null; // which transaction #edit-transaction-dialog's fields currently belong to — set right before it opens, read back on save
 
 // userEntries is the people directory, loaded for everyone: it turns the
@@ -987,7 +988,8 @@ async function openEditTransactionDialog(transactionId) {
       return;
     }
     editingTransactionId = transactionId;
-    document.getElementById('et-date').value = transaction.occurred_at.slice(0, 10);
+    editingTransactionDate = transaction.occurred_at.slice(0, 10);
+    document.getElementById('et-date').value = editingTransactionDate;
     editTransactionDuesLicenses?.syncYears();
     document.getElementById('et-description').value = transaction.description;
     transactionLines.et.setLines(
@@ -1046,7 +1048,13 @@ editTransactionForm.addEventListener('submit', async (event) => {
       showFeedback('Transacción actualizada.');
     }
     await loadAccount();
-    await loadEntries();
+    // The same day keeps the row where it is, so the page stays as it was; another day moves it
+    // in the ledger, and the page goes to where it is now.
+    if (dateValue === editingTransactionDate) await reloadEntriesInPlace(editingTransactionId);
+    else {
+      await loadEntries();
+      await revealTransaction(editingTransactionId);
+    }
   } catch (err) {
     showError(accountingErrorText(err));
   } finally {
@@ -1180,6 +1188,7 @@ newTransactionForm.addEventListener('submit', async (event) => {
     }
     await loadAccount();
     await loadEntries();
+    await revealTransaction(transaction.id);
   } catch (err) {
     showError(accountingErrorText(err));
   } finally {
@@ -1187,15 +1196,25 @@ newTransactionForm.addEventListener('submit', async (event) => {
   }
 });
 
-// A link to one transaction (`transactionLink`, fragment `#transaccion-<id>`) does by itself what
-// a person would do: "Ver más" until the row shows up, scroll to it and open its detail. The
-// filters are the ones in force (none when the page opens), so it asks for the same pages.
-async function revealTransaction() {
-  const id = /^#transaccion-(\d+)$/.exec(location.hash)?.[1];
-  if (!id) return;
+// Shows one transaction in the ledger and opens its detail, as a person would: "Ver más" until the
+// row shows up, scroll to it, click it. This is what a link to a transaction (`transactionLink`,
+// fragment `#transaccion-<id>`) does, and what the page does after creating a transaction or moving
+// one to another day. A search or dates that leave it out are cleared first.
+async function revealTransaction(id) {
   const rowOf = () => entriesTableBody.querySelector(`tr.entry-row[data-entry-row="${id}"]`);
-  while (!rowOf() && !entriesLoadMore.hidden) await loadEntries({ append: true });
-  const row = rowOf();
+  const findRow = async () => {
+    while (!rowOf() && !entriesLoadMore.hidden) await loadEntries({ append: true });
+    return rowOf();
+  };
+  let row = await findRow();
+  if (!row && (entriesFilter.from || entriesFilter.to || entriesFilter.words)) {
+    entriesFromInput.value = '';
+    entriesToInput.value = '';
+    entriesSearchInput.value = '';
+    entriesFilter = { from: '', to: '', words: '' };
+    await loadEntries();
+    row = await findRow();
+  }
   if (!row) {
     showError('Esa transacción no aparece en esta cuenta.');
     return;
@@ -1203,9 +1222,39 @@ async function revealTransaction() {
   row.scrollIntoView({ block: 'center' });
   if (row.getAttribute('aria-expanded') !== 'true') await toggleEntryDetail(row);
 }
-window.addEventListener('hashchange', revealTransaction);
+
+// Reads the list again as long as it was (the pages "Ver más" had added) and leaves it as it was:
+// the same rows open, the same scroll, with only what changed different; and `open` is opened too.
+// If a search or dates now leave that transaction out, it is revealed instead.
+async function reloadEntriesInPlace(open) {
+  const openIds = new Set(
+    [...entriesTableBody.querySelectorAll('tr.entry-row[aria-expanded="true"]')].map(
+      (row) => row.dataset.entryRow,
+    ),
+  );
+  openIds.add(String(open));
+  const { scrollX, scrollY } = window;
+  const wanted = entriesLoaded; // the API gives at most a page at a time
+  await loadEntries();
+  while (entriesLoaded < wanted && !entriesLoadMore.hidden) await loadEntries({ append: true });
+  const rows = [...entriesTableBody.querySelectorAll('tr.entry-row')].filter((row) =>
+    openIds.has(row.dataset.entryRow),
+  );
+  if (!rows.some((row) => row.dataset.entryRow === String(open))) {
+    await revealTransaction(open);
+    return;
+  }
+  await Promise.all(rows.map((row) => toggleEntryDetail(row)));
+  window.scrollTo(scrollX, scrollY);
+}
+
+async function revealFromHash() {
+  const id = /^#transaccion-(\d+)$/.exec(location.hash)?.[1];
+  if (id) await revealTransaction(id);
+}
+window.addEventListener('hashchange', revealFromHash);
 
 // Independent requests: all go out at once.
 accountsReady = loadAccount();
 await Promise.all([accountsReady, loadEntries(), loadCatalogs()]);
-await revealTransaction();
+await revealFromHash();

@@ -2479,6 +2479,12 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
   its descendants' entries, so the link may use the group's id.
 - Nothing is asked of the API for this: the transaction is found by paging through
   `GET /accounts/{id}/transactions`, so a very old one in a long ledger takes several requests.
+- The same `revealTransaction` runs after saving. A **new** transaction is revealed (the list
+  starts again from the top, and the row is centered and open wherever its date puts it; a search
+  or dates that would hide it are cleared). An **edited** one whose date did not change leaves the
+  page as it was (`reloadEntriesInPlace`): it reads again as many rows as were showing, keeps the
+  rows that were open and the scroll position, and opens the edited one, so only what changed
+  differs. If the date did change, the row moved, and it is revealed like a new one.
 
 #### Row detail
 
