@@ -174,6 +174,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusConflict, "overlapping_period", err.Error())
 		return
 	}
+	if errors.Is(err, ErrPositionTaken) {
+		httpapi.WriteError(w, http.StatusConflict, "position_taken", err.Error())
+		return
+	}
 	if err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not create board term")
 		return
@@ -236,6 +240,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, ErrOverlap) {
 		httpapi.WriteError(w, http.StatusConflict, "overlapping_period", err.Error())
+		return
+	}
+	if errors.Is(err, ErrPositionTaken) {
+		httpapi.WriteError(w, http.StatusConflict, "position_taken", err.Error())
 		return
 	}
 	if err != nil {

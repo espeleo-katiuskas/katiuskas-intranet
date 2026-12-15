@@ -447,11 +447,13 @@ Directiva).
 - **POST** `/users/{login}/board-members` — *Admin*. Opens a board position.
   - body: `position*`, `start_date*`, `end_date` (omit for an open term; never before `start_date`)
   - returns: 201 `BoardMember`
-  - errors: 400 `invalid_body`, `invalid_date`, `invalid_position`; 409 `overlapping_period`
+  - errors: 400 `invalid_body`, `invalid_date`, `invalid_position`; 409 `overlapping_period`,
+    `position_taken` (another person is president, secretary or treasurer in part of that time)
 - **PUT** `/board-members/{id}` — *Admin*. Corrects the position or the dates, or closes it.
   - body: `position*`, `start_date*`, `end_date`
   - returns: 200 `BoardMember`
-  - errors: 400 `invalid_id`, `invalid_position`, `invalid_date`; 409 `overlapping_period`
+  - errors: 400 `invalid_id`, `invalid_position`, `invalid_date`; 409 `overlapping_period`,
+    `position_taken`
 - **DELETE** `/board-members/{id}` — *Admin*. Deletes a board position.
   - returns: 204
 

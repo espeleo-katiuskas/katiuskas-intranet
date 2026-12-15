@@ -1361,6 +1361,13 @@ dialog.modal.wide {
   max-width: 900px;
 }
 
+/* A short dialog with a searchable picker lets the menu of the picker hang out of its box (the menu
+   is placed inside the dialog, which would otherwise clip it and scroll). Only for dialogs whose
+   content always fits the screen. */
+dialog.modal.overflow-visible {
+  overflow: visible;
+}
+
 dialog.modal.wide textarea {
   min-height: 50vh;
 }

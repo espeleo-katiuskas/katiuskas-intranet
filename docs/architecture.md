@@ -763,8 +763,10 @@ Who has been on the board (Junta Directiva) and in which position, with the same
 **Rules**
 
 - A person cannot have two positions open at the same time, whether or not they are the same one;
-  two people can hold the same position at once (several members-at-large (vocales) at the same
-  time is normal).
+  two people can hold the same position at once only if it is vice president or vocal.
+- There is one president, one secretary and one treasurer at a time: a second term of one of them
+  that overlaps another in time is refused (409 `position_taken`;
+  `board_members_single_office_excl`), so a new holder starts after the previous one's last day.
 - The position is validated in Go before touching the database (`Position.Valid`,
   `ErrInvalidPosition`, 400 `invalid_position`), both when creating and when correcting: the
   PostgreSQL enum would reject it anyway, but as a 500.

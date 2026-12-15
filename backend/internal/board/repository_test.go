@@ -300,3 +300,89 @@ func TestListActiveIncludesNameAndOnlyCurrentlyOpenTerms(t *testing.T) {
 		t.Errorf("expected first/last name to be joined in, got %+v", list[0])
 	}
 }
+
+func TestSeveralPeopleMayHoldTheOtherPositionsAtOnce(t *testing.T) {
+	tx := testutil.NewTx(t)
+	repo := board.NewRepository(tx)
+	ctx := context.Background()
+
+	for _, position := range []board.Position{board.PositionVicePresident, board.PositionMemberAtLarge} {
+		for i := 0; i < 2; i++ {
+			user := testutil.InsertUser(t, tx, "")
+			if _, err := repo.Create(ctx, board.CreateInput{
+				UserID: user.ID, Position: position, StartDate: date("2020-01-01"),
+			}); err != nil {
+				t.Errorf("%s %d: %v", position, i, err)
+			}
+		}
+	}
+}
+
+func TestAPositionWithOneHolderPassesFromOnePersonToTheNext(t *testing.T) {
+	tx := testutil.NewTx(t)
+	repo := board.NewRepository(tx)
+	ctx := context.Background()
+	first := testutil.InsertUser(t, tx, "")
+	second := testutil.InsertUser(t, tx, "")
+
+	end := date("2020-12-31")
+	if _, err := repo.Create(ctx, board.CreateInput{
+		UserID: first.ID, Position: board.PositionPresident, StartDate: date("2020-01-01"), EndDate: &end,
+	}); err != nil {
+		t.Fatalf("first president: %v", err)
+	}
+	// The next one starts the day after the other ended: nobody is president twice at once.
+	if _, err := repo.Create(ctx, board.CreateInput{
+		UserID: second.ID, Position: board.PositionPresident, StartDate: date("2021-01-01"),
+	}); err != nil {
+		t.Errorf("successive president: %v", err)
+	}
+}
+
+func TestCreateRejectsASecondHolderOfAOneHolderPosition(t *testing.T) {
+	for _, position := range []board.Position{board.PositionPresident, board.PositionSecretary, board.PositionTreasurer} {
+		t.Run(string(position), func(t *testing.T) {
+			tx := testutil.NewTx(t)
+			repo := board.NewRepository(tx)
+			ctx := context.Background()
+			first := testutil.InsertUser(t, tx, "")
+			second := testutil.InsertUser(t, tx, "")
+			if _, err := repo.Create(ctx, board.CreateInput{
+				UserID: first.ID, Position: position, StartDate: date("2020-01-01"),
+			}); err != nil {
+				t.Fatalf("first: %v", err)
+			}
+			_, err := repo.Create(ctx, board.CreateInput{
+				UserID: second.ID, Position: position, StartDate: date("2021-06-01"),
+			})
+			if !errors.Is(err, board.ErrPositionTaken) {
+				t.Errorf("expected ErrPositionTaken, got %v", err)
+			}
+		})
+	}
+}
+
+func TestUpdateRejectsMovingATermOntoAnotherHolder(t *testing.T) {
+	tx := testutil.NewTx(t)
+	repo := board.NewRepository(tx)
+	ctx := context.Background()
+	president := testutil.InsertUser(t, tx, "")
+	other := testutil.InsertUser(t, tx, "")
+	if _, err := repo.Create(ctx, board.CreateInput{
+		UserID: president.ID, Position: board.PositionPresident, StartDate: date("2020-01-01"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vocal, err := repo.Create(ctx, board.CreateInput{
+		UserID: other.ID, Position: board.PositionMemberAtLarge, StartDate: date("2020-01-01"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.Update(ctx, vocal.ID, board.UpdateInput{
+		Position: board.PositionPresident, StartDate: vocal.StartDate,
+	})
+	if !errors.Is(err, board.ErrPositionTaken) {
+		t.Errorf("expected ErrPositionTaken, got %v", err)
+	}
+}

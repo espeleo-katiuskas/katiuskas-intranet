@@ -607,9 +607,9 @@ Constraints:
 ### `board_members`
 
 Positions on the board (Junta Directiva), with the same shape as `memberships`: one row per person
-and position with a start date and an optional end date. Several people may hold the same position
-at once (there are several members-at-large), but a single person cannot hold two open positions at
-the same time.
+and position with a start date and an optional end date. Several people may be vice presidents or
+vocales at once, but there is only one president, one secretary and one treasurer at a time, and a
+single person cannot hold two open positions at the same time.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -630,6 +630,8 @@ Constraints:
 - `user_id` → `users(id)`: a person with it cannot be deleted
 - `board_members_user_id_period_excl`: exclusion `(user_id WITH =, period WITH &&)` (never two rows
   of the same person with overlapping periods)
+- `board_members_single_office_excl`: exclusion `(position WITH =, period WITH &&)` only for the
+  positions `president`, `secretary` and `treasurer` (migration `00089`)
 - `board_member_end_not_before_start`: `(end_date IS NULL) OR (end_date >= start_date)`
 
 Indexes:
@@ -2372,3 +2374,5 @@ at the end; that database has to be recreated when a new migration appears.
   `membership_dues.transaction_id` nullable, for the due of a band that costs nothing
 - `00088_license_types_processed_by_price.sql`: drops `license_types.can_process`: the club
   processes the types that have a price
+- `00089_board_single_offices.sql`: one president, one secretary and one treasurer at a time
+  (exclusion constraint on `board_members`; it fails if the data already has two at once)

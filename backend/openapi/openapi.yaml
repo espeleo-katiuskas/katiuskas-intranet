@@ -1610,7 +1610,7 @@ paths:
         "403": { description: Only admin can start a board term. }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: overlapping_period — overlaps an existing board term for this person.
+          description: "overlapping_period — overlaps an existing board term for this person — or position_taken: another person holds the president, secretary or treasurer position during part of the term (vice presidents and vocales can be several)."
 
   /board-members:
     get:
@@ -1681,7 +1681,7 @@ paths:
         "403": { description: Only admin can correct a board term. }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: overlapping_period — the corrected dates overlap another board term for this person.
+          description: "overlapping_period — the corrected dates overlap another board term for this person — or position_taken: another person holds the president, secretary or treasurer position during part of the term."
     delete:
       summary: Remove a board term outright
       description: >

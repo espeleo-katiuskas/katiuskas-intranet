@@ -2942,7 +2942,11 @@ is fast).
   (cargo and dates of that term, with `PUT /board-members/{id}`; an empty last day reopens it) and
   the entry line also has "Borrar", which removes the whole term (`DELETE /board-members/{id}`)
   after asking. A term that overlaps another of the same person is refused by the API
-  (`overlapping_period`). The list is read again after each change.
+  (`overlapping_period`), and so is a second president, secretary or treasurer at the same time
+  (`position_taken`). The list is read again after each change.
+  The dialog has `overflow-visible` so the menu of the person picker (drawn inside the dialog)
+  hangs out of its short box instead of being clipped and scrolled; use it only for a dialog
+  whose content always fits the screen.
 
 ### The sale over the counter (`distribution-sale.js`)
 

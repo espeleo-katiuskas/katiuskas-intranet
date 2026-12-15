@@ -78,6 +78,8 @@ const texts = {
   last_admin: 'No se puede quitar el rol de administrador al único administrador que queda.',
   self_admin_removal: 'Un administrador no puede quitarse a sí mismo el rol de administrador.',
   overlapping_period: 'Ese periodo se solapa con otro que ya existe para esta persona.',
+  position_taken:
+    'Ese cargo ya lo tiene otra persona en esas fechas: solo puede haber un presidente, un secretario y un tesorero a la vez.',
   outside_membership_period:
     'La baja temporal tiene que caer dentro de un periodo en el que la persona fue socia.',
   start_date_required:

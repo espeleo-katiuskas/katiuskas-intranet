@@ -194,6 +194,24 @@ func TestHandlerCreateRejectsAnOverlappingTerm(t *testing.T) {
 	}
 }
 
+// TestHandlerRejectsASecondPresident: the president, the secretary and the treasurer are one
+// person at a time (409 position_taken), unlike the vice presidents and the vocales.
+func TestHandlerRejectsASecondPresident(t *testing.T) {
+	mux, resolver, tx := newHandlerTestServer(t)
+	first := testutil.InsertUser(t, tx, "")
+	second := testutil.InsertUser(t, tx, "")
+	adminToken := testutil.TokenFor(resolver, 1, "admin")
+	pathOf := func(login string) string { return fmt.Sprintf("/api/v1/users/%s/board-members", login) }
+
+	if rec := doRequest(mux, http.MethodPost, pathOf(first.Login), adminToken, map[string]string{"position": "president", "start_date": "2020-01-01"}); rec.Code != http.StatusCreated {
+		t.Fatalf("expected the first president to be created, got %d: %s", rec.Code, rec.Body.String())
+	}
+	rec := doRequest(mux, http.MethodPost, pathOf(second.Login), adminToken, map[string]string{"position": "president", "start_date": "2021-01-01"})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "position_taken") {
+		t.Errorf("expected 409 position_taken, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandlerUpdateRequiresAdminNotBoard(t *testing.T) {
 	mux, resolver, tx := newHandlerTestServer(t)
 	target := testutil.InsertUser(t, tx, "")

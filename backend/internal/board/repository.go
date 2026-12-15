@@ -22,7 +22,27 @@ var (
 	ErrEndBeforeStart = errors.New("end_date cannot be before start_date")
 
 	ErrOverlap = errors.New("board term overlaps an existing one for this person")
+	// ErrPositionTaken means somebody else already holds a position that has only one holder at a
+	// time (president, secretary or treasurer) during part of the term.
+	ErrPositionTaken = errors.New("another person holds that position during part of that time")
 )
+
+// singleOfficeConstraint is the exclusion constraint that keeps the president, the secretary
+// and the treasurer to one person at a time.
+const singleOfficeConstraint = "board_members_single_office_excl"
+
+// exclusionError turns the violation of one of the exclusion constraints of board_members into
+// the error that says which rule it was; any other error goes through as it is.
+func exclusionError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == exclusionViolationCode {
+		if pgErr.ConstraintName == singleOfficeConstraint {
+			return ErrPositionTaken
+		}
+		return ErrOverlap
+	}
+	return err
+}
 
 // exclusionViolationCode is the PostgreSQL error code raised when the
 // EXCLUDE USING gist constraint on board_members.period rejects a write.
@@ -44,12 +64,7 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (Member, error)
 		RETURNING id, user_id, position, start_date, end_date
 	`, in.UserID, in.Position, in.StartDate, in.EndDate,
 	).Scan(&m.ID, &m.UserID, &m.Position, &m.StartDate, &m.EndDate)
-
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == exclusionViolationCode {
-		return m, ErrOverlap
-	}
-	return m, err
+	return m, exclusionError(err)
 }
 
 func (r *Repository) GetByID(ctx context.Context, id int64) (Member, error) {
@@ -95,11 +110,7 @@ func (r *Repository) Update(ctx context.Context, id int64, in UpdateInput) (Memb
 		UPDATE board_members SET position = $1, start_date = $2, end_date = $3
 		WHERE id = $4
 	`, m.Position, m.StartDate, m.EndDate, id)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == exclusionViolationCode {
-		return m, ErrOverlap
-	}
-	return m, err
+	return m, exclusionError(err)
 }
 
 func (r *Repository) ListByUser(ctx context.Context, userID int64) ([]Member, error) {
