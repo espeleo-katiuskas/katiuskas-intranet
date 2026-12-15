@@ -2930,13 +2930,17 @@ is fast).
 
 ## Other pages
 
-### The history of the Junta Directiva (`/junta`)
+### The Junta Directiva and its history (`/junta`)
 
+- Above the history, "Junta Directiva actual" lists who is on the board today (the terms of `GET
+  /board-members/history` that have started and not ended), by position (president, vice president,
+  secretary, treasurer, vocales) and then by name, each with the day they entered. For an admin
+  each line has "Editar" and "Borrar" (the same dialog and requests as below).
 - `board-history.js` asks `GET /board-members/history` and turns each term into up to two events:
   "<name> entra como <cargo>" on its start date and "Último día de <name> como <cargo>" on its
   `end_date`.
 - They are sorted newest first (on the same day an entry comes before a last day), grouped under
-  one heading per year.
+  one heading per year, under a "Histórico" heading.
 - The page is open to any baseline role; names link to `/socio?login=…` only for admin and board.
 - The home page links to it under the "Junta directiva" section, and the sidebar keeps "Inicio"
   highlighted (`ACTIVE_ALIASES`).

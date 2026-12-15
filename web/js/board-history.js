@@ -70,10 +70,51 @@ function renderEvent(event) {
     </div>`;
 }
 
+const POSITION_ORDER = ['president', 'vice_president', 'secretary', 'treasurer', 'member_at_large'];
+
+// Who is on the board today, in the order of the positions, with the same buttons as the history
+// (here a line is a whole term, so "Editar" and "Borrar" are both on it).
+function currentBoardHtml(terms) {
+  const today = new Date().toLocaleDateString('sv-SE');
+  const current = terms
+    .filter(
+      (t) =>
+        t.start_date.slice(0, 10) <= today && (!t.end_date || t.end_date.slice(0, 10) >= today),
+    )
+    .sort(
+      (a, b) =>
+        POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position) ||
+        `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`, 'es'),
+    );
+  const rows = current
+    .map((term) => {
+      const position = escapeHtml(positionLabels[term.position] ?? term.position);
+      const actions = isAdmin
+        ? `<span class="row-actions">
+      <button type="button" class="btn btn-secondary btn-small" data-edit-term="${term.id}">Editar</button>
+      <button type="button" class="btn btn-danger btn-small" data-delete-term="${term.id}">Borrar</button>
+    </span>`
+        : '';
+      return `
+    <div class="detail-row participant-row">
+      <span class="nowrap"><strong>${position}</strong></span>
+      <span>${personName(term)} <span class="muted">desde el ${formatDate(term.start_date)}</span></span>
+      ${actions}
+    </div>`;
+    })
+    .join('');
+  return `<h2>Junta Directiva actual</h2>${
+    rows
+      ? `<div class="detail-list">${rows}</div>`
+      : '<p>Ahora mismo no hay nadie en la Junta Directiva.</p>'
+  }<h2>Histórico</h2>`;
+}
+
 function render(terms) {
   termsById = Object.fromEntries(terms.map((t) => [t.id, t]));
+  const current = currentBoardHtml(terms);
   if (terms.length === 0) {
-    container.innerHTML = '<p>Todavía no hay ningún cambio en la Junta Directiva.</p>';
+    container.innerHTML = `${current}<p>Todavía no hay ningún cambio en la Junta Directiva.</p>`;
     return;
   }
   const byYear = new Map();
@@ -82,12 +123,14 @@ function render(terms) {
     if (!byYear.has(year)) byYear.set(year, []);
     byYear.get(year).push(event);
   }
-  container.innerHTML = [...byYear]
-    .map(
-      ([year, events]) =>
-        `<h2>${year}</h2><div class="detail-list">${events.map(renderEvent).join('')}</div>`,
-    )
-    .join('');
+  container.innerHTML =
+    current +
+    [...byYear]
+      .map(
+        ([year, events]) =>
+          `<h3>${year}</h3><div class="detail-list">${events.map(renderEvent).join('')}</div>`,
+      )
+      .join('');
 }
 
 async function load() {
