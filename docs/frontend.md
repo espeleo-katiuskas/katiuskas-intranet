@@ -2566,12 +2566,16 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 
 #### Dates
 
-- The date input only ever collects a plain date, but `occurred_at` is a real timestamp.
-- It is sent as that date at noon UTC (not midnight) specifically so `formatDate`'s own
-  local-timezone getters can never roll it back to the previous day for anyone viewing from behind
-  UTC.
-- Editing an existing transaction collapses whatever time of day it actually had down to this same
-  convention.
+- The date input only ever collects a plain date, but `occurred_at` is a real timestamp, so the
+  page decides the time (`occurredAtOf`):
+  - Today: the current moment, as the transactions made from a distribution or a due are, so one
+    made by hand is put in order by when it was made.
+  - Any other day: noon UTC (not midnight) specifically so `formatDate`'s own local-timezone
+    getters can never roll it back to the previous day for anyone viewing from behind UTC.
+  - Editing a transaction without changing its date keeps the time it had, so it stays in its
+    place among the others of that day; the date it had is read in the viewer's own time zone
+    (`localDateOf`), not as the UTC prefix of the string. Moving it to another day uses the two
+    rules above.
 - The "+ Nueva transacción" dialog opens with today's date (`todayAsInputValue`, built from local
   getters: `toISOString()` would be UTC's date, already tomorrow's for part of the evening east of
   it).

@@ -67,6 +67,7 @@ if (accountId === null) await stopAsNotFound();
 
 let allAccounts = []; // from the last GET /accounts — reused by every "otra cuenta" picker on this page, new-transaction and edit alike
 let editingTransactionDate = null; // the date it had when the dialog opened, to know if it moved
+let editingTransactionOccurredAt = null; // and the moment, kept when the date is not changed
 let editingTransactionId = null; // which transaction #edit-transaction-dialog's fields currently belong to — set right before it opens, read back on save
 
 // userEntries is the people directory, loaded for everyone: it turns the
@@ -709,6 +710,26 @@ async function loadAccount() {
   }
 }
 
+// When a transaction happened, from the date the form asks for (it never asks for a time):
+// - the date it already had, if an edit leaves it alone: its time stays as it was, so it keeps its
+//   place among the others of that day;
+// - today: this very moment, as the transactions made from a distribution or a due are, so one
+//   made by hand is put in order by when it was made;
+// - any other day: noon UTC, not midnight, so the date shown afterward (formatDate, which reads
+//   local getters) never rolls back a day for anyone viewing from a timezone behind UTC.
+function occurredAtOf(dateValue, keepOccurredAt) {
+  if (keepOccurredAt && localDateOf(keepOccurredAt) === dateValue) return keepOccurredAt;
+  if (dateValue === todayAsInputValue()) return new Date().toISOString();
+  return `${dateValue}T12:00:00Z`;
+}
+
+// The YYYY-MM-DD, in the viewer's own timezone, of a timestamp the API sent.
+function localDateOf(timestamp) {
+  const date = new Date(timestamp);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 // The transaction shape shared by creating a new one and correcting an
 // existing one. Each line is an amount for THIS account plus the other
 // account it comes from or goes to: this account's own entry is the sum
@@ -717,19 +738,11 @@ async function loadAccount() {
 // having to think about the balancing side. The sum is added up in whole
 // cents — 0.1 + 0.2 in floating point is 0.30000000000000004, not an
 // amount anyone typed.
-function entriesBody(dateValue, description, lines) {
+function entriesBody(dateValue, description, lines, keepOccurredAt = null) {
   const totalCents = lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
   return {
     description,
-    // occurred_at is a real timestamp server-side, but this form only
-    // ever asks for a date — pinned to noon UTC, not midnight, so the
-    // date shown afterward (formatDate, which reads local getters)
-    // never rolls back a day for anyone viewing from a timezone behind
-    // UTC. Editing an existing transaction collapses whatever time of
-    // day it actually had down to this same noon-UTC convention too —
-    // a deliberate simplification, consistent with this page only ever
-    // asking for a date, never a time.
-    occurred_at: `${dateValue}T12:00:00Z`,
+    occurred_at: occurredAtOf(dateValue, keepOccurredAt),
     entries: [
       { account_id: accountId, amount: totalCents / 100 },
       ...lines.map((line) => ({ account_id: line.accountId, amount: -line.amount })),
@@ -1002,7 +1015,8 @@ async function openEditTransactionDialog(transactionId) {
       return;
     }
     editingTransactionId = transactionId;
-    editingTransactionDate = transaction.occurred_at.slice(0, 10);
+    editingTransactionOccurredAt = transaction.occurred_at;
+    editingTransactionDate = localDateOf(transaction.occurred_at);
     document.getElementById('et-date').value = editingTransactionDate;
     editTransactionDuesLicenses?.syncYears();
     document.getElementById('et-description').value = transaction.description;
@@ -1037,7 +1051,9 @@ editTransactionForm.addEventListener('submit', async (event) => {
     const lines = transactionLines.et.read();
     await apiFetch(`/transactions/${editingTransactionId}`, {
       method: 'PUT',
-      body: JSON.stringify(entriesBody(dateValue, description, lines)),
+      body: JSON.stringify(
+        entriesBody(dateValue, description, lines, editingTransactionOccurredAt),
+      ),
     });
     // editingTransactionId itself never changes on a PATCH, so any
     // dues/licenses added here are tied to the same transaction the
