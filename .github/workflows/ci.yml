@@ -106,7 +106,7 @@ jobs:
   # The frontend has no build step, so these checks are all its safety net. Node is already on the
   # runner; Biome is fetched at the version of biome.json's schema (bump both together).
   frontend:
-    name: Frontend (syntax, lint, format)
+    name: Frontend (syntax, lint, format, error texts)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +119,9 @@ jobs:
 
       - name: biome ci
         run: npx --yes @biomejs/biome@2.5.15 ci web/js
+
+      - name: Every error code has a Spanish text
+        run: python3 scripts/check-error-texts.py
 
   openapi:
     name: Validate openapi.yaml

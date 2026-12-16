@@ -768,11 +768,15 @@ func TestMove(t *testing.T) {
 	if got.ParentID != nil || len(got.Ancestors) != 0 {
 		t.Errorf("it should be a country now: %+v", got)
 	}
-	if msg := e.notifier.wait(t); !strings.Contains(msg, "(Otro) por «Municipio Movido» (País)") {
-		t.Errorf("unexpected notice: %q", msg)
-	}
-	if msg := e.notifier.wait(t); !strings.Contains(msg, "ha sacado la zona «Municipio Movido» (País) de «Portugal»: ya no está dentro de ninguna otra") {
-		t.Errorf("unexpected notice: %q", msg)
+	// The two notices go out from their own goroutines, so they arrive in either order.
+	notices := e.notifier.wait(t) + "\n" + e.notifier.wait(t)
+	for _, want := range []string{
+		"(Otro) por «Municipio Movido» (País)",
+		"ha sacado la zona «Municipio Movido» (País) de «Portugal»: ya no está dentro de ninguna otra",
+	} {
+		if !strings.Contains(notices, want) {
+			t.Errorf("missing the notice %q in %q", want, notices)
+		}
 	}
 
 	// Members cannot.

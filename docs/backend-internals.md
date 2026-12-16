@@ -3672,6 +3672,12 @@ An upload is `multipart/form-data`, field `file`.
     must be rejected.
 - `InsertTransactionAt(t, tx, occurredAt)`: the same as `InsertTransaction` with a chosen
   `occurred_at`, for tests that care when a payment happened.
+- The helpers that upsert the shared test accounts (`InsertTransaction*`, `MaterialAccounts`,
+  `LicenseAccounts`, `DuesAccounts`) take a transaction-scoped advisory lock first
+  (`lockSharedAccounts`). They insert accounts with fixed codes (`ON CONFLICT (code)`), and two
+  test transactions of different packages doing it in a different order deadlocked now and then;
+  with the lock the second waits until the first ends. A new helper that does the same has to
+  call it too.
 - `MaterialTypeID`: looks up a material type, fixed or seeded, by name, like
   `RoleID`/`LicenseTypeID`.
 - `UniqueEmail`: a per-test, per-call unique address, which `InsertUser` itself uses.

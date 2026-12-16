@@ -2299,7 +2299,8 @@ Only the names shown for who did what come from `/users/directory`. The API enfo
 `api.js`'s `apiFetch` puts the API's error `code` on the thrown `Error`, and sets its message to the
 Spanish text for that code from `js/error-texts.js`.
 
-- That file is the one catalog of every code the API can answer with.
+- That file is the one catalog of every code the API can answer with. CI runs
+  `scripts/check-error-texts.py`, which fails if the backend uses a code that has no text here.
 - A code's entry is a function for the few whose message carries something to show, such as the
   names of the accounts a budget is missing, or the two totals that do not match.
 - For a code it does not know, it falls back to the API's own text.

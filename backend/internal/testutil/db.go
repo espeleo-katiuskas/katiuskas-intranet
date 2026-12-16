@@ -37,6 +37,19 @@ const defaultTestDSN = "postgres://intranet:intranet@localhost:64712/intranet_te
 // own process) don't race to apply migrations against the same database.
 const schemaLockKey = 918_273_645
 
+// accountsLockKey serializes the test transactions that upsert the shared test accounts (fixed
+// codes with ON CONFLICT). Two of them inserting the same codes in a different order deadlock;
+// holding this lock until the transaction ends makes the second wait for the first instead.
+const accountsLockKey = 918_273_646
+
+// lockSharedAccounts takes accountsLockKey for the rest of the transaction.
+func lockSharedAccounts(t *testing.T, tx pgx.Tx) {
+	t.Helper()
+	if _, err := tx.Exec(context.Background(), `SELECT pg_advisory_xact_lock($1)`, int64(accountsLockKey)); err != nil {
+		t.Fatalf("lock the shared test accounts: %v", err)
+	}
+}
+
 var (
 	setupOnce sync.Once
 	setupPool *pgxpool.Pool
@@ -421,6 +434,7 @@ func insertTransaction(t *testing.T, tx pgx.Tx, allowsDues, allowsLicenses bool,
 // creating it with the given flags the first time.
 func insertTestAccount(t *testing.T, tx pgx.Tx, code string, allowsDues, allowsLicenses bool) int64 {
 	t.Helper()
+	lockSharedAccounts(t, tx)
 	var id int64
 	err := tx.QueryRow(context.Background(), `
 		INSERT INTO accounts (name, code, allows_dues, allows_licenses, position)
@@ -441,6 +455,7 @@ func MaterialAccounts(t *testing.T, tx pgx.Tx) int64 {
 	t.Helper()
 	upsert := func(code, kind string, rental, sale bool) int64 {
 		var id int64
+		lockSharedAccounts(t, tx)
 		err := tx.QueryRow(context.Background(), `
 			INSERT INTO accounts (name, code, type, material_rental, material_sale, position)
 			VALUES ($1, $1, $2::account_type, $3, $4, 1)
@@ -464,6 +479,7 @@ func LicenseAccounts(t *testing.T, tx pgx.Tx) (cash, income int64) {
 	t.Helper()
 	upsert := func(code, kind string, licenses bool) int64 {
 		var id int64
+		lockSharedAccounts(t, tx)
 		err := tx.QueryRow(context.Background(), `
 			INSERT INTO accounts (name, code, type, allows_licenses, position)
 			VALUES ($1, $1, $2::account_type, $3, 1)
@@ -522,6 +538,7 @@ func DuesAccounts(t *testing.T, tx pgx.Tx) (cash, income int64) {
 	t.Helper()
 	upsert := func(code, kind string, dues bool) int64 {
 		var id int64
+		lockSharedAccounts(t, tx)
 		err := tx.QueryRow(context.Background(), `
 			INSERT INTO accounts (name, code, type, allows_dues, position)
 			VALUES ($1, $1, $2::account_type, $3, 1)
