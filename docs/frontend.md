@@ -2197,8 +2197,21 @@ The **Pedidos** section is everything about the orders in one place:
 
 - on top `GET .../order` (what has to be bought);
 - below it a list with one line per order (the ones with everything paid and handed out are hidden
-  unless asked for);
+  unless asked for; a free order is never marked as paid, so it is finished once handed out);
 - a summary: what, how many are handed out and paid, what it costs.
+
+The columns of the list (Socio, Pedido, Entregadas, Pagadas, Importe; the header is drawn by
+`render`, `columns`) change with the distribution, so the table only says what is worth saying:
+
+- **Pedido** is left out when there is nothing to ask for (`nothingToAsk`: for all members, no
+  options, no extras). Then what would go under the order (who entered it, "sin elegir") goes under
+  the name.
+- **Pagadas** is left out when no order costs anything.
+- Where nobody can have more than one unit (every order has one unit and no article allows more
+  than one per person), "0 de 1" and "1 de 1" would say nothing: the titles are in the singular
+  and masculine ("Entregado", "Pagado", as the order is) and the values "Sí" or "No". Otherwise the
+  numbers count units, so the titles are feminine ("Entregadas", "Pagadas").
+- The detail row of an order spans the columns that are left (`columnCount`).
 
 #### Unfolding an order
 

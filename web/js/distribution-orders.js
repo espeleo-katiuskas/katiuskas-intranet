@@ -42,6 +42,24 @@ export async function initOrders(ctx) {
   const nameOf = (login) => people.names[login] ?? login;
 
   const hasOptions = () => (distribution?.options.length ?? 0) > 0;
+  // The columns of the table of orders. "Pedido" says nothing when there is nothing to ask for;
+  // "Pagadas" when nothing costs anything; and where nobody can have more than one unit, "N de 1"
+  // is "Sí" or "No" under the singular title (the order and its unit are the same thing, so the
+  // titles agree with "pedido"; otherwise the numbers count units, and they agree with "unidades").
+  const columns = () => {
+    const single =
+      units.length > 0 &&
+      units.every((u) => u.quantity === 1) &&
+      (distribution?.articles ?? []).every((a) => a.max_per_person === 1);
+    return {
+      order: !(distribution && nothingToAsk(distribution)),
+      paid: units.some((u) => u.price > 0),
+      single,
+    };
+  };
+  let cols = { order: true, paid: true, single: false };
+  const countText = (done, u) =>
+    cols.single ? (done > 0 ? 'Sí' : 'No') : `${done} de ${u.quantity}`;
   const articleOf = (u) => distribution?.articles?.find((a) => a.id === u.article_id);
   // Items with a number of their own (free text or described), and the ones whose
   // numbers are all known so the next free can be given.
@@ -72,7 +90,10 @@ export async function initOrders(ctx) {
     isNumbered(u)
       ? assigned(u).filter((i) => !deliveredIds(u).includes(i)).length
       : u.quantity - u.picked_up_quantity;
-  const finished = (u) => u.paid_quantity === u.quantity && u.picked_up_quantity === u.quantity;
+  // Nothing left to do: all handed out and, if it costs anything, all paid (a free order is never
+  // marked as paid, so it only waits for its delivery).
+  const finished = (u) =>
+    (u.price > 0 ? u.paid_quantity === u.quantity : true) && u.picked_up_quantity === u.quantity;
 
   // ----- what has to be bought -----
   let provisional = false;
@@ -162,13 +183,13 @@ export async function initOrders(ctx) {
       ? `<div class="hint">${assigned(u).length} de ${u.quantity} con número${assigned(u).length ? `: ${escapeHtml(formatIdentifiers(article, assigned(u)))}` : ''}</div>`
       : '';
     const open = unfolded.has(u.id);
-    const paid = u.price > 0 ? `${u.paid_quantity} de ${u.quantity}` : '—';
+    const paid = u.price > 0 ? countText(u.paid_quantity, u) : '—';
     const cost = u.price > 0 ? formatCurrency(unitCost(u)) : 'Gratis';
     return `<tr class="order-row" data-order="${u.id}" tabindex="0" aria-expanded="${open}">
-    <td>${escapeHtml(u.beneficiary_name)}</td>
-    <td><strong>${escapeHtml(unitTitle(u))}</strong>${extra.length ? `<div class="hint">${escapeHtml(extra.join(' · '))}</div>` : ''}${numbers}</td>
-    <td>${u.picked_up_quantity} de ${u.quantity}</td>
-    <td>${paid}</td>
+    <td>${escapeHtml(u.beneficiary_name)}${!cols.order && extra.length ? `<div class="hint">${escapeHtml(extra.join(' · '))}</div>` : ''}</td>
+    ${cols.order ? `<td><strong>${escapeHtml(unitTitle(u))}</strong>${extra.length ? `<div class="hint">${escapeHtml(extra.join(' · '))}</div>` : ''}${numbers}</td>` : ''}
+    <td>${countText(u.picked_up_quantity, u)}</td>
+    ${cols.paid ? `<td>${paid}</td>` : ''}
     <td>${cost}</td>
   </tr>`;
   }
@@ -317,10 +338,15 @@ export async function initOrders(ctx) {
     const last = u.picked_up_at
       ? `<div class="hint">Última entrega: ${escapeHtml(formatDateTime(u.picked_up_at))}${u.picked_up_by_login === u.beneficiary_login ? '' : `, a ${escapeHtml(nameOf(u.picked_up_by_login))}`} (apuntado por ${escapeHtml(nameOf(u.pickup_recorded_by_login))})</div>`
       : '';
-    return `<tr class="order-detail" data-detail="${u.id}"><td></td><td colspan="4">${last}${blocks.join('')}</td></tr>`;
+    return `<tr class="order-detail" data-detail="${u.id}"><td></td><td colspan="${columnCount() - 1}">${last}${blocks.join('')}</td></tr>`;
   }
 
+  const columnCount = () => 3 + (cols.order ? 1 : 0) + (cols.paid ? 1 : 0);
+
   function render() {
+    cols = columns();
+    document.getElementById('orders-head').innerHTML =
+      `<tr><th>Socio</th>${cols.order ? '<th>Pedido</th>' : ''}<th>${cols.single ? 'Entregado' : 'Entregadas'}</th>${cols.paid ? `<th>${cols.single ? 'Pagado' : 'Pagadas'}</th>` : ''}<th>Importe</th></tr>`;
     const shown = units.filter((u) => showDone.checked || !finished(u));
     // What is ticked can only be what the order has, still.
     for (const u of units) {
@@ -330,7 +356,7 @@ export async function initOrders(ctx) {
     }
     list.innerHTML = shown.length
       ? shown.map((u) => summaryRow(u) + (unfolded.has(u.id) ? detail(u) : '')).join('')
-      : `<tr><td colspan="5">${
+      : `<tr><td colspan="${columnCount()}">${
           units.length
             ? 'Nada con ese filtro.'
             : provisional
