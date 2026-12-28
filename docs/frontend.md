@@ -828,12 +828,26 @@ If the network is not there and the person is known from that copy, the page ope
 - A strip at the top says "Sin conexión: se ven los datos guardados en este dispositivo. Tus
   ediciones se envían al volver." It does not name a phone, since a laptop shows it too, and it is
   kept short on purpose: on a phone every line of it is lost to the page.
-- The page is loaded again when the connection is back (`online`).
+- The page is loaded again when the intranet answers (see "The connection" below).
 - It waits four seconds for `/auth/me` in that case. A person who has never signed in on that phone
   waits for it as before, and sees "No se puede conectar con la intranet".
 
 Signing out, or a session that is refused, deletes the copies of the data and `katiuskas:me`
 (`clearOfflineData`).
+
+#### The connection
+
+A page does not only find out at load (`watchConnection` in `offline.js`):
+
+- The browser's `online` and `offline` events only tell about the network of the device: a wifi with
+  no way out, or a server that does not answer, fire neither. So `GET /api/v1/health` is asked too:
+  every minute while the tab is in sight (every 20 seconds while the strip is up), on coming back to
+  the tab and when a request of the page fails.
+- On a page opened on line, the strip says "Sin conexión con la intranet. Tus ediciones se envían al
+  volver." When there is an answer it goes away and the outbox is sent; the page is not loaded
+  again.
+- A page that is a copy is loaded again when there is an answer. With a dialog open it waits until
+  it is closed, so that nothing typed is lost.
 
 #### What works with no connection
 

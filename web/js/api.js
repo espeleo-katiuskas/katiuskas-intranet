@@ -361,6 +361,8 @@ async function fetchOrExplain(url, options) {
     );
     // It never reached the server: says nothing about the session (see initSession).
     error.network = true;
+    // The strip that says there is no connection listens (js/offline.js).
+    window.dispatchEvent(new Event('katiuskas:network-error'));
     throw error;
   }
 }

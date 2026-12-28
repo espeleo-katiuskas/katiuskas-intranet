@@ -1,6 +1,6 @@
 // The page's side of working with no connection (the other side is the service worker, /sw.js): it
 // registers it, keeps the list of places and its catalogues fresh in the copy that the worker has, says
-// when the page is a copy, sends what the person did with no connection (the outbox, js/outbox.js) when
+// when the page is a copy or the intranet stops answering, sends what the person did with no connection (the outbox, js/outbox.js) when
 // there is one, and forgets the copies when the person signs out.
 import { flush } from './outbox.js';
 
@@ -26,6 +26,12 @@ const ACTIVE_ACTIVITIES = `/activities?${new URLSearchParams({ limit: '50', offs
 // Of how many of them, the nearest, what their pages show is kept ahead of time: they are the ones that
 // somebody is about to go to.
 const PRELOAD_ACTIVITIES = 10;
+// Whether the intranet answers is asked to its health check (which the worker leaves alone and the
+// statistics do not count): now and then while all is well, more often while it does not answer.
+const HEALTH_URL = '/api/v1/health';
+const CHECK_EVERY_MS = 60 * 1000;
+const RETRY_EVERY_MS = 20 * 1000;
+const CHECK_TIMEOUT_MS = 4000;
 
 function supported() {
   return 'serviceWorker' in navigator && window.isSecureContext;
@@ -85,29 +91,101 @@ async function sendOutbox(api, login, onSent) {
 // says the session could not be checked and the page runs on what is kept; `login` is the person and
 // `onSent` is called with the entries of the outbox that have just been sent.
 export function initOffline(api, { offline, login, onSent }) {
-  if (offline) {
-    if (supported()) renderOfflineNotice();
-  } else {
-    // What was left in the outbox goes now, and again whenever the connection comes back while the page is
-    // open (a page that was opened off line is loaded again at that moment, and so sends it).
-    setTimeout(() => sendOutbox(api, login, onSent), 1500);
-    window.addEventListener('online', () => sendOutbox(api, login, onSent));
+  const send = () => sendOutbox(api, login, onSent);
+  // What was left in the outbox goes now. A page that is a copy is loaded again when the intranet
+  // answers, and so sends it then.
+  if (!offline) setTimeout(send, 1500);
+  if (!supported()) {
+    if (!offline) window.addEventListener('online', send);
+    return;
   }
-  if (!supported()) return;
+  watchConnection({ copy: offline, onBack: send });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
   // After the page has had its own requests, not before: it is a favour to nobody.
   if (!offline) setTimeout(() => refreshPlaces(api.apiFetch), 2000);
 }
 
-function renderOfflineNotice() {
+async function intranetAnswers() {
+  try {
+    const response = await fetch(HEALTH_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function renderOfflineNotice(text) {
   const notice = document.createElement('div');
   notice.className = 'offline-notice';
   notice.setAttribute('role', 'status');
-  notice.textContent =
-    'Sin conexión: se ven los datos guardados en este dispositivo. Tus ediciones se envían al volver.';
+  notice.textContent = text;
   document.body.prepend(notice);
-  // When the connection is back, the page is loaded again, with everything on line.
-  window.addEventListener('online', () => window.location.reload(), { once: true });
+  return notice;
+}
+
+// Shows the strip while the intranet does not answer and takes it away when it does. The browser's
+// `online` and `offline` events only tell about the network of the device, so it is also asked: from
+// time to time while the tab is in sight, on coming back to it and when a request of the page fails.
+// A page that is a `copy` is loaded again once there is an answer, with everything on line; any other
+// stays as it is and `onBack` is called.
+function watchConnection({ copy, onBack }) {
+  let notice = copy
+    ? renderOfflineNotice(
+        'Sin conexión: se ven los datos guardados en este dispositivo. Tus ediciones se envían al volver.',
+      )
+    : null;
+  let timer = null;
+  let checking = false;
+
+  const lost = () => {
+    notice ??= renderOfflineNotice(
+      'Sin conexión con la intranet. Tus ediciones se envían al volver.',
+    );
+    schedule();
+  };
+  const back = () => {
+    if (copy) {
+      // Loading again would lose what is being typed in a dialog: it waits until it is closed.
+      if (!document.querySelector('dialog[open]')) window.location.reload();
+      return;
+    }
+    if (!notice) return;
+    notice.remove();
+    notice = null;
+    onBack();
+  };
+  const check = async () => {
+    if (checking || document.hidden) return;
+    checking = true;
+    if (await intranetAnswers()) back();
+    else lost();
+    checking = false;
+    schedule();
+  };
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => {
+        // A hidden tab asks nothing: it does when it is looked at again.
+        if (document.hidden) schedule();
+        else check();
+      },
+      notice ? RETRY_EVERY_MS : CHECK_EVERY_MS,
+    );
+  }
+
+  window.addEventListener('offline', lost);
+  window.addEventListener('online', () => {
+    // What waits in the outbox goes even if the strip never showed up.
+    if (!copy && !notice) onBack();
+    check();
+  });
+  window.addEventListener('katiuskas:network-error', check);
+  document.addEventListener('visibilitychange', check);
+  schedule();
 }
 
 // Forgets the copies of the data (they are of the person who signs out).
