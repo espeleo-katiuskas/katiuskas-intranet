@@ -460,10 +460,10 @@ async function load() {
       showNotFound();
       return;
     }
-    // With no connection, a place that has not been opened lately is not on the phone.
+    // With no connection, a place that has not been opened lately is not kept on this device.
     if (err.network && isOffline()) {
       if (await loadPartial()) return;
-      showError('Lugar no guardado en el móvil.');
+      showError('Lugar no guardado en este dispositivo.');
       return;
     }
     showError(err.message);

@@ -825,8 +825,9 @@ If the network is not there and the person is known from that copy, the page ope
 - The network is "not there" on a failed request, which is told from a refusal: only a "no" from the
   server ends a session.
 - The roles come from the copy.
-- A strip at the top says "Sin conexión: se ven los datos del móvil. Tus ediciones se envían al
-  volver." It is kept short on purpose: on a phone every line of it is lost to the page.
+- A strip at the top says "Sin conexión: se ven los datos guardados en este dispositivo. Tus
+  ediciones se envían al volver." It does not name a phone, since a laptop shows it too, and it is
+  kept short on purpose: on a phone every line of it is lost to the page.
 - The page is loaded again when the connection is back (`online`).
 - It waits four seconds for `/auth/me` in that case. A person who has never signed in on that phone
   waits for it as before, and sees "No se puede conectar con la intranet".
@@ -845,7 +846,7 @@ Signing out, or a session that is refused, deletes the copies of the data and `k
   Junta and the documents, which are not kept (the link to the history of the Junta is not there
   either).
 - The activities that are active are listed and the page of one of the next ones opens ("Actividad
-  no guardada en el móvil." for another, and the material is not loaded, without a
+  no guardada en este dispositivo." for another, and the material is not loaded, without a
   modal about it).
 - The list of places works, and so does the page of every place in it (a partial one if it was not
   opened recently, see below), each with its "Rumbo" button on a phone.
@@ -862,7 +863,7 @@ Signing out, or a session that is refused, deletes the copies of the data and `k
   "Corregir datos" is (`place-quick-edit.js`: the name, the coordinate with "Usar mi ubicación"
   and the altitude, only the fields that change are kept), and so are "Añadir punto" and the form
   of files, as they only add. If the place is not even in the list, the page says "Lugar no
-  guardado en el móvil.".
+  guardado en este dispositivo.".
 - Nothing can be changed, except what goes through the outbox (see "The outbox" below): any other
   change with no connection fails as it always did.
 

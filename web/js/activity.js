@@ -150,8 +150,10 @@ async function loadActivity(ready = Promise.resolve()) {
     document.getElementById('activity-title').textContent =
       'No se ha podido cargar esta actividad.';
     // With no connection, an activity that has not been opened lately (or is not one of the next ones) is
-    // not on the phone.
-    showError(err.network && isOffline() ? 'Actividad no guardada en el móvil.' : err.message);
+    // not kept on this device.
+    showError(
+      err.network && isOffline() ? 'Actividad no guardada en este dispositivo.' : err.message,
+    );
   }
 }
 
