@@ -121,6 +121,7 @@ const ACTIVE_ALIASES = {
   '/sistemas': '/lugares',
   '/sistema': '/lugares',
   '/socio': '/socios',
+  '/tramitar': '/cuotas',
   '/cuenta': '/contabilidad',
   '/material-prestado': '/material',
   '/ejemplar': '/biblioteca',

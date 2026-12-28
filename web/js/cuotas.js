@@ -23,6 +23,7 @@ const filterSelect = document.getElementById('filter-select');
 const body = document.getElementById('fees-body');
 const summary = document.getElementById('summary');
 const peopleSearch = document.getElementById('people-search');
+const processingLink = document.getElementById('processing-link');
 
 let people = []; // { login, due: 'paid' | 'owed' | null, paidAt, free, fee, licenses: [] }, by name
 let licenses = [];
@@ -166,6 +167,7 @@ function merge(dues, list) {
 async function load() {
   try {
     const year = Number(yearSelect.value);
+    processingLink.href = `/tramitar?year=${year}`;
     const [dues, list] = await Promise.all([
       apiFetch(`/dues?year=${year}`),
       apiFetch(`/licenses?year=${year}`),

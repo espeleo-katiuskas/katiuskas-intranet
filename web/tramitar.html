@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licencias por tramitar — Club de Espeleología Katiuskas</title>
+<link rel="icon" type="image/png" href="/images/logo-katiuskas.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/images/icon-192.png">
+<meta name="theme-color" content="#b4732e">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main-column">
+    <header class="topbar" id="topbar"></header>
+    <main class="content">
+      <p><a href="/cuotas">&larr; Cuotas</a></p>
+      <div class="section-header">
+        <div>
+          <h1>Licencias por tramitar</h1>
+          <p class="subtitle">Los datos de cada licencia pagada y sin tramitar, para copiarlos en la aplicación de la federación.</p>
+        </div>
+      </div>
+
+      <p class="filter-bar">
+        <span class="field">
+          <label for="year-select">Año</label>
+          <select id="year-select"></select>
+        </span>
+      </p>
+      <p id="feedback" class="success-message" hidden></p>
+      <p class="hint" id="summary"></p>
+
+      <div class="table-wrap">
+        <table class="stack-on-phone copy-table">
+          <thead>
+            <tr>
+              <th>Tipo de licencia</th>
+              <th>DNI</th>
+              <th>Apellidos</th>
+              <th>Nombre</th>
+              <th>Email</th>
+              <th>Fecha de nacimiento</th>
+              <th>Género</th>
+              <th>Teléfono</th>
+              <th>Dirección</th>
+              <th>Ciudad</th>
+              <th>Código postal</th>
+            </tr>
+          </thead>
+          <tbody id="processing-body"></tbody>
+        </table>
+      </div>
+      <p class="hint" data-roles="admin">
+        <em>Marcar tramitada</em>, bajo el tipo de licencia, apunta la licencia como tramitada hoy y la quita de esta lista. La
+        fecha se cambia o se quita en <a href="/cuotas">Cuotas</a>, con <em>Gestionar</em>.
+      </p>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/tramitar.js"></script>
+</body>
+</html>

@@ -2854,6 +2854,22 @@ it — see [Accounting](backend-internals.md#accounting)).
   prices there lists every year and scrolls. A price or an extension that would make a type
   dearer than the one it extends is refused by the API.
 
+#### The data to process licenses (`/tramitar`)
+
+- "Datos para tramitar" on `/cuotas` opens `/tramitar?year=` (`tramitar.html`, `js/tramitar.js`;
+  admin and board; "Cuotas" stays highlighted in the sidebar) for the year chosen there.
+- A row for each license of the year that the club processes, is paid and is not processed (what
+  "Con la licencia pagada y sin tramitar" shows), by surname. The columns are what the federation's
+  application asks, in its order: tipo de licencia, DNI, apellidos, nombre, email, fecha de
+  nacimiento (dd/mm/yyyy), género, teléfono, dirección, ciudad and código postal.
+- Each value has its "Copiar" button; a person with several emails or phones has one for each, and
+  a datum that is not on file shows "Falta". It is built from `GET /licenses?year=` and `GET
+  /users`.
+- For an admin each row has "Marcar tramitada" under the type of license: after asking, it records today as the day the
+  license was processed (`PUT /licenses/{id}/progress`) and the row leaves the list. The date is
+  changed or taken back on `/cuotas`, with "Gestionar". Board only reads.
+- On a phone each license is a card (`stack-on-phone`).
+
 #### The due dialog (`due-dialog.js`)
 
 - "Cuota" records the due and, in the same request, its payment in the accounting (`POST

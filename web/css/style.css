@@ -2921,3 +2921,34 @@ html.map-is-expanded {
 .muted {
   color: var(--ink-muted);
 }
+
+/* /tramitar: each value with the button that copies it under it, so eleven columns stay narrow. */
+.copy-table th,
+.copy-table td {
+  padding-left: 4px;
+  padding-right: 4px;
+  vertical-align: top;
+}
+
+.copy-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.copy-value + .copy-value {
+  margin-top: 10px;
+}
+
+/* Only an email may be cut anywhere, having nowhere else to break: a DNI or a phone stays whole. */
+.copy-value .breakable {
+  overflow-wrap: anywhere;
+  min-width: 7rem;
+}
+
+.copy-table .mark-processed {
+  display: block;
+  max-width: 6rem;
+  margin-top: 10px;
+}
