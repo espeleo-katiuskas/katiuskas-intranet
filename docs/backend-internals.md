@@ -1067,6 +1067,17 @@ socio at some point of the license's own `Year`.
 - Only a year that never overlapped any of their membership periods is rejected
   (`ErrNotActiveMember`, HTTP 409 `not_active_member`).
 
+### Processing a batch
+
+`POST /licenses/process` (admin) is how licenses are normally sent to the federation
+(`Repository.Process`): in one database transaction it sets `processed_on` on all of them and writes
+the payment, from an asset account into the account marked `federation_fees` (migration
+`00091_accounts_federation_fees.sql`, expense only, checked by `finishAccountChange`). The rows are
+locked first, so two batches cannot pay for the same license; if one cannot be processed, nothing
+is. The amount is the caller's, since what the federation charges need not be the price the club
+asks. Nothing links the licenses to that transaction: deleting it does not undo the processing.
+`PUT /licenses/{id}/progress` still sets a single date, with no payment.
+
 ### Year
 
 A license has its own `Year` (migration `00014_membership_dues_and_license_payments.sql`): the

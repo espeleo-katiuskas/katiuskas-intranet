@@ -2947,8 +2947,7 @@ html.map-is-expanded {
   min-width: 7rem;
 }
 
-.copy-table .mark-processed {
-  display: block;
-  max-width: 6rem;
+.copy-table .select-license {
   margin-top: 10px;
+  white-space: nowrap;
 }

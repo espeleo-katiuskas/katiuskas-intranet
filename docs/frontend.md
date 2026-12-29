@@ -2362,16 +2362,17 @@ The page has the controls to:
 ### Checkboxes and badges
 
 Both dialogs carry checkboxes: "Para cuotas anuales", "Para licencias", the default account of the
-distributions, "Alquileres de material", "Ventas de material" and "Oculta"
-(`allows_dues`/`allows_licenses`/`distribution_default`/`material_rental`/`material_sale`/`hidden`).
+distributions, "Pago de licencias a la federación", "Alquileres de material", "Ventas de material"
+and "Oculta" (`allows_dues`/`allows_licenses`/`distribution_default`/`federation_fees`/
+`material_rental`/`material_sale`/`hidden`).
 
 - They are styled by `.checkbox-label` in `style.css` so the box sits next to its text instead of
   being stretched by `.field input`'s `width: 100%`.
 - They are always sent explicitly: unchecked is `false`, not omitted, since `PUT` replaces every
   field.
 - Each row shows a small "Cuotas"/"Licencias"/"Repartos"/"Alquiler de material"/"Venta de
-  material"/"Oculta" badge next to the account's name for whichever are on, so which accounts a
-  transaction can record those against is visible without opening each one.
+  material"/"Pago a la federación"/"Oculta" badge next to the account's name for whichever are on,
+  so which accounts a transaction can record those against is visible without opening each one.
 
 ### Tree helpers (`js/account-tree.js`)
 
@@ -2877,12 +2878,19 @@ it — see [Accounting](backend-internals.md#accounting)).
   "Con la licencia pagada y sin tramitar" shows), by surname. The columns are what the federation's
   application asks, in its order: tipo de licencia, DNI, apellidos, nombre, email, fecha de
   nacimiento (dd/mm/yyyy), género, teléfono, dirección, ciudad and código postal.
+- Surnames and name are shown, and copied, in capitals. A DNI or NIE is written with its leading
+  zeros and no separators (`01234567A`, `X0123456L`); any other document stays as it is on file.
 - Each value has its "Copiar" button; a person with several emails or phones has one for each, and
   a datum that is not on file shows "Falta". It is built from `GET /licenses?year=` and `GET
   /users`.
-- For an admin each row has "Marcar tramitada" under the type of license: after asking, it records today as the day the
-  license was processed (`PUT /licenses/{id}/progress`) and the row leaves the list. The date is
-  changed or taken back on `/cuotas`, with "Gestionar". Board only reads.
+- An admin ticks "Tramitar", under the type of license, in the ones being sent. Below the table,
+  "Licencias marcadas" says how many there are, what their prices add up to and how many of each
+  type (an extension is counted apart).
+- "Marcar como tramitadas…" opens a dialog with the asset account the money comes out of (the last
+  one used is remembered), the amount (the sum of the prices, which can be changed) and the date.
+  `POST /licenses/process` marks them all as processed that day and records the payment to the
+  federation. With no account marked for it in Contabilidad the dialog says so and cannot be sent.
+  Board only reads.
 - On a phone each license is a card (`stack-on-phone`).
 
 #### The due dialog (`due-dialog.js`)

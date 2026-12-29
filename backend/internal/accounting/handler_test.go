@@ -1476,3 +1476,34 @@ func TestHandlerMaterialAccountsAreUniqueAndIncome(t *testing.T) {
 		t.Fatalf("expected 409 creating an asset rental account, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestHandlerTheFederationAccountIsOneAndAnExpense(t *testing.T) {
+	mux, resolver, _ := newHandlerTestServer(t)
+	adminToken := testutil.TokenFor(resolver, 1, "admin")
+	rec := doRequest(mux, http.MethodPost, "/api/v1/accounts", adminToken,
+		map[string]any{"name": "Federación", "type": "income", "federation_fees": true})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "not_expense_for_federation") {
+		t.Fatalf("expected 409 not_expense_for_federation, got %d: %s", rec.Code, rec.Body.String())
+	}
+	for _, name := range []string{"Federación", "Federación nueva"} {
+		rec = doRequest(mux, http.MethodPost, "/api/v1/accounts", adminToken,
+			map[string]any{"name": name, "type": "expense", "federation_fees": true})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d: %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	rec = doRequest(mux, http.MethodGet, "/api/v1/accounts", adminToken, nil)
+	var all []accounting.Account
+	if err := json.Unmarshal(rec.Body.Bytes(), &all); err != nil {
+		t.Fatal(err)
+	}
+	var marked []string
+	for _, a := range all {
+		if a.FederationFees {
+			marked = append(marked, a.Name)
+		}
+	}
+	if len(marked) != 1 || marked[0] != "Federación nueva" {
+		t.Fatalf("expected only the last one marked, got %v", marked)
+	}
+}

@@ -389,6 +389,16 @@ Directiva).
   - returns: 200 `License`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_date`; 404 `not_found`;
     409 `delivered_not_processed`, `license_not_paid`, `license_not_deliverable`
+- **POST** `/licenses/process` — *Admin*. Marks several licenses as processed and records what the
+  federation is paid for them, all or nothing: a transaction, dated `occurred_on` (today by
+  default), with `amount` going out of the asset account `account_id` and into the account marked
+  `federation_fees`. The licenses get that date as `processed_on`. They have to be of types the
+  club processes, paid and not processed yet. Deleting the transaction later leaves them processed.
+  - body: `license_ids*`, `account_id*`, `amount*`, `occurred_on`
+  - returns: 200 `{processed, transaction_id}`
+  - errors: 400 `invalid_body`, `missing_fields`, `invalid_date`, `invalid_price`,
+    `unknown_account`, `account_not_asset`; 404 `not_found`; 409 `license_already_processed`,
+    `license_not_processable`, `license_not_paid`, `no_federation_account`, `account_has_children`
 - **PUT** `/licenses/{id}/payment` — *Admin*. Records the payment, in one of two ways. With
   `transaction_id` it ties the license to a transaction already in the accounting (it needs an
   entry on an `allows_licenses` account). With `account_id`, the asset account the money went
@@ -1432,23 +1442,26 @@ case and accents).
   - returns: 200 `[Account]`
 - **POST** `/accounts` — *Admin or money*. Creates an account.
   - body: `name*`, `code`, `parent_id`, `type`, `allows_dues`, `allows_licenses`,
-    `distribution_default`, `material_rental`, `material_sale`, `hidden`. At most one account is
+    `distribution_default`, `material_rental`, `material_sale`, `federation_fees`, `hidden`. At most
+    one account is `federation_fees` (where the payments to the federation for licenses are
+    recorded; it has to be `expense`). At most one account is
     `distribution_default`, one `material_rental` (where the rentals of material are recorded) and
     one `material_sale`: marking one takes the mark off the other. They have to be `income`
   - returns: 201 `Account`
   - errors: 400 `invalid_body`, `missing_fields`, `invalid_type`, `unknown_parent_account`; 409
     `duplicate_code`, `parent_has_entries`, `not_income_for_distributions`,
-    `not_income_for_material`
+    `not_income_for_material`, `not_expense_for_federation`
 - **GET** `/accounts/{id}` — *Any baseline role*. One account.
   - returns: 200 `Account`
   - errors: 400 `invalid_id`
 - **PUT** `/accounts/{id}` — *Admin or money*. Corrects name, code, parent account, type and
   flags. Replaces all the fields.
   - body: `name*`, `code`, `parent_id`, `type`, `allows_dues`, `allows_licenses`,
-    `distribution_default`, `material_rental`, `material_sale`, `hidden`
+    `distribution_default`, `material_rental`, `material_sale`, `federation_fees`, `hidden`
   - returns: 200 `Account`
   - errors: 400 `invalid_id`, `missing_fields`, `unknown_parent_account`; 409 `duplicate_code`,
-    `not_income_for_distributions`, `not_income_for_material`, `circular_parent`,
+    `not_income_for_distributions`, `not_income_for_material`, `not_expense_for_federation`,
+    `circular_parent`,
     `parent_has_entries`
 - **DELETE** `/accounts/{id}` — *Admin or money*. Deletes an account with no children and no
   entries.
@@ -2581,6 +2594,7 @@ An `OsmPoint` and:
 | `distribution_default` | boolean |
 | `material_rental` | boolean |
 | `material_sale` | boolean |
+| `federation_fees` | boolean |
 | `hidden` | boolean |
 | `balance` | number |
 | `last_transaction_at` | datetime |

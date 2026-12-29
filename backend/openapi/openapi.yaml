@@ -1329,6 +1329,42 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "delivered_not_processed, license_not_paid or license_not_deliverable (a delivery for a type the club does not process)." }
 
+  /licenses/process:
+    post:
+      summary: Process several licenses and record the payment to the federation
+      description: >
+        Admin-only. In one database transaction: marks the licenses as processed on occurred_on
+        (today by default) and writes a transaction with amount going out of the asset account
+        account_id and into the account marked federation_fees. The licenses have to be of types
+        the club processes, paid and not processed yet; otherwise nothing is changed.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [license_ids, account_id, amount]
+              properties:
+                license_ids: { type: array, items: { type: integer }, minItems: 1 }
+                account_id: { type: integer }
+                amount: { type: number, minimum: 0.01 }
+                occurred_on: { type: string, format: date, nullable: true }
+      responses:
+        "200":
+          description: How many were processed, and the transaction written
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  processed: { type: integer }
+                  transaction_id: { type: integer }
+        "400": { description: "invalid_body, missing_fields, invalid_date, invalid_price, unknown_account or account_not_asset." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "license_already_processed, license_not_processable, license_not_paid, no_federation_account or account_has_children." }
+
   /licenses/{id}/payment:
     put:
       summary: Record the payment of a license
@@ -5833,6 +5869,13 @@ paths:
                   type: boolean
                   default: false
                   description: The same for the sales of material.
+                federation_fees:
+                  type: boolean
+                  default: false
+                  description: >
+                    Marks this account (which has to be of type expense, else 409
+                    not_expense_for_federation) as the one the payments to the federation for
+                    licenses are recorded in. At most one account has it.
                 distribution_default:
                   type: boolean
                   default: false
@@ -5878,7 +5921,7 @@ paths:
       summary: Correct an account's name, code, parent, or what it's for
       description: >
         Requires admin or the money role (see POST /accounts).
-        name/code/parent_id/type/allows_dues/allows_licenses/distribution_default/material_rental/material_sale/hidden always replace
+        name/code/parent_id/type/allows_dues/allows_licenses/distribution_default/material_rental/material_sale/federation_fees/hidden always replace
         the current values — omitting, nulling, or blanking code or type clears
         it, the same as an account that never had one, and omitting
         any flag turns it off rather than keeping it (400 invalid_type for a
@@ -5903,6 +5946,7 @@ paths:
                 distribution_default: { type: boolean, default: false }
                 material_rental: { type: boolean, default: false }
                 material_sale: { type: boolean, default: false }
+                federation_fees: { type: boolean, default: false }
                 hidden: { type: boolean, default: false }
       responses:
         "200":
@@ -8052,6 +8096,7 @@ components:
         allows_dues: { type: boolean, description: A transaction with an entry on this account can record membership dues. }
         allows_licenses: { type: boolean, description: A transaction with an entry on this account can record federative licenses. }
         distribution_default: { type: boolean, description: The account the payments of distributions with no account of their own are recorded in; at most one account has it. }
+        federation_fees: { type: boolean, description: The account the payments to the federation for licenses are recorded in; at most one account has it. }
         material_rental: { type: boolean, description: The account the rentals of material are recorded in; at most one account has it. }
         material_sale: { type: boolean, description: The account the sales of material are recorded in; at most one account has it. }
         hidden: { type: boolean, description: The account is no longer used; clients leave it out unless asked. }

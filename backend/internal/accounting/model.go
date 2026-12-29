@@ -74,6 +74,9 @@ type Account struct {
 	// takes the mark off whichever had it.
 	MaterialRental bool `json:"material_rental"`
 	MaterialSale   bool `json:"material_sale"`
+	// FederationFees marks the one expense account (at most one) that records what the club pays
+	// the federation for licenses (migration 00091_accounts_federation_fees.sql).
+	FederationFees bool `json:"federation_fees"`
 	// Balance and LastTransactionAt are this account's activity — the sum of
 	// every entry ever posted to it and when the most recent one occurred
 	// (nil if never) — and, for an account that groups others, which has no
@@ -101,6 +104,7 @@ type CreateAccountInput struct {
 	DistributionDefault bool
 	MaterialRental      bool
 	MaterialSale        bool
+	FederationFees      bool
 }
 
 // UpdateAccountInput replaces every field at once — the same
@@ -125,6 +129,7 @@ type UpdateAccountInput struct {
 	DistributionDefault bool
 	MaterialRental      bool
 	MaterialSale        bool
+	FederationFees      bool
 }
 
 // MoveDirection is which adjacent sibling (same parent_id) to swap an

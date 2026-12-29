@@ -210,6 +210,7 @@ func decodeAccountBody(r *http.Request) (CreateAccountInput, error) {
 		DistributionDefault bool    `json:"distribution_default"`
 		MaterialRental      bool    `json:"material_rental"`
 		MaterialSale        bool    `json:"material_sale"`
+		FederationFees      bool    `json:"federation_fees"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		return CreateAccountInput{}, err
@@ -223,6 +224,7 @@ func decodeAccountBody(r *http.Request) (CreateAccountInput, error) {
 		AllowsDues: body.AllowsDues, AllowsLicenses: body.AllowsLicenses, Hidden: body.Hidden,
 		DistributionDefault: body.DistributionDefault,
 		MaterialRental:      body.MaterialRental, MaterialSale: body.MaterialSale,
+		FederationFees: body.FederationFees,
 	}, nil
 }
 
@@ -413,6 +415,8 @@ func writeAccountError(w http.ResponseWriter, err error) bool {
 		httpapi.WriteError(w, http.StatusConflict, "not_income_for_distributions", err.Error())
 	case errors.Is(err, ErrNotIncomeForMaterial):
 		httpapi.WriteError(w, http.StatusConflict, "not_income_for_material", err.Error())
+	case errors.Is(err, ErrNotExpenseForFederation):
+		httpapi.WriteError(w, http.StatusConflict, "not_expense_for_federation", err.Error())
 	case errors.Is(err, ErrAccountInUse):
 		httpapi.WriteError(w, http.StatusConflict, "account_in_use", err.Error())
 	case errors.Is(err, ErrCircularParent):
@@ -428,7 +432,7 @@ func writeAccountError(w http.ResponseWriter, err error) bool {
 // accountAuditableFields are the Account fields updateAccount's own
 // mutation notification diffs (see httpapi.DiffFields) — matching
 // UpdateAccountInput's field set exactly.
-var accountAuditableFields = []string{"Name", "Code", "ParentID", "Type", "AllowsDues", "AllowsLicenses", "Hidden", "DistributionDefault", "MaterialRental", "MaterialSale"}
+var accountAuditableFields = []string{"Name", "Code", "ParentID", "Type", "AllowsDues", "AllowsLicenses", "Hidden", "DistributionDefault", "MaterialRental", "MaterialSale", "FederationFees"}
 
 // ---- Transactions ----
 

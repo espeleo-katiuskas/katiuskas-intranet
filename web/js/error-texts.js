@@ -412,6 +412,12 @@ const texts = {
     'La cantidad no puede ser menor que los números ya asignados: quita antes algunos.',
   quantity_below_delivered: 'La cantidad no puede ser menor que lo ya entregado.',
   account_required: 'Indica la cuenta en la que se hizo el pago.',
+  license_already_processed: 'Alguna de las licencias ya estaba tramitada. Recarga la página.',
+  license_not_processable: 'El club no tramita alguna de estas licencias.',
+  no_federation_account:
+    'No hay ninguna cuenta marcada para pagar a la federación (se marca al editar una cuenta de gastos, en Contabilidad).',
+  not_expense_for_federation:
+    'La cuenta para pagar a la federación tiene que ser de tipo «gastos».',
   account_not_asset: 'La cuenta en la que se paga tiene que ser de tipo «activo».',
   account_not_income: 'La cuenta de un reparto tiene que ser de tipo «ingresos».',
   no_distribution_account:

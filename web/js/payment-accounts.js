@@ -14,6 +14,7 @@ export async function loadPaymentAccounts() {
     assets: leaves.filter((a) => a.effective_type === 'asset'),
     licenses: leaves.filter((a) => a.allows_licenses && a.effective_type === 'income'),
     dues: leaves.filter((a) => a.allows_dues && a.effective_type === 'income'),
+    federation: leaves.find((a) => a.federation_fees),
   };
   return accounts;
 }

@@ -194,8 +194,11 @@ year it covers, valid to 31 December (never stored); it may be assigned to anyon
 some point of that year; an optional `transaction_id` (the payment, set and taken back by
 `/licenses/{id}/payment`) must point at a transaction with an entry on an `allows_licenses` account.
 A license is also *processed* and *delivered* (dates, `/licenses/{id}/progress`) and only a
-processed one makes somebody federated. A type the club processes (one with a price in some year;
-the API says `can_process`) is entered paid, with the price of the type for that year
+processed one makes somebody federated. Licenses are sent to the federation in a batch (`POST
+/licenses/process`, page `/tramitar`): all marked as processed and the payment written from an asset
+account into the expense account marked `accounts.federation_fees`, in one database transaction.
+A type the club processes (one with a price in some year; the API
+says `can_process`) is entered paid, with the price of the type for that year
 (`license_type_prices`, set for a calendar year and holding for the following ones until another is
 set; an extension costs the difference of the two prices of its year, so the type extended into is
 always dearer), frozen, and it is entered with its payment (a `transaction_id`, or an `account_id`

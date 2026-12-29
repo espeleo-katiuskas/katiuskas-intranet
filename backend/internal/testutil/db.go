@@ -495,6 +495,24 @@ func LicenseAccounts(t *testing.T, tx pgx.Tx) (cash, income int64) {
 	return upsert("TEST-LICENSES-CASH", "asset", false), income
 }
 
+// FederationAccount makes sure the expense account that records the payments to the federation
+// exists (federation_fees) and returns its id. Calling it again in the same transaction finds it.
+func FederationAccount(t *testing.T, tx pgx.Tx) int64 {
+	t.Helper()
+	var id int64
+	lockSharedAccounts(t, tx)
+	err := tx.QueryRow(context.Background(), `
+		INSERT INTO accounts (name, code, type, federation_fees, position)
+		VALUES ('TEST-FEDERATION', 'TEST-FEDERATION', 'expense', true, 1)
+		ON CONFLICT (code) DO UPDATE SET type = EXCLUDED.type
+		RETURNING id
+	`).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert the federation account: %v", err)
+	}
+	return id
+}
+
 // RoleID looks up a system role's id by name (they're seeded by migration
 // 00003: "admin", "board", "member", "former_member").
 func RoleID(t *testing.T, tx pgx.Tx, name string) int64 {

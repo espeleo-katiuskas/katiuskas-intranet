@@ -53,10 +53,41 @@
           <tbody id="processing-body"></tbody>
         </table>
       </div>
-      <p class="hint" data-roles="admin">
-        <em>Marcar tramitada</em>, bajo el tipo de licencia, apunta la licencia como tramitada hoy y la quita de esta lista. La
-        fecha se cambia o se quita en <a href="/cuotas">Cuotas</a>, con <em>Gestionar</em>.
-      </p>
+      <div class="panel" data-roles="admin">
+        <h2>Licencias marcadas</h2>
+        <p id="selection-total">Ninguna.</p>
+        <ul id="selection-breakdown"></ul>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary btn-small" id="process-button" disabled>Marcar como tramitadas…</button>
+        </div>
+      </div>
+
+      <dialog id="process-dialog" class="panel modal">
+        <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">&times;</button>
+        <h3>Tramitar y pagar a la federación</h3>
+        <form id="process-form">
+          <p id="process-count"></p>
+          <div class="field-grid">
+            <div class="field">
+              <label for="process-account">Cuenta desde la que se paga</label>
+              <select id="process-account" required></select>
+            </div>
+            <div class="field">
+              <label for="process-amount">Importe (€)</label>
+              <input id="process-amount" type="number" min="0.01" step="0.01" required>
+            </div>
+            <div class="field">
+              <label for="process-date">Fecha</label>
+              <input id="process-date" type="date" required>
+            </div>
+          </div>
+          <p class="hint" id="process-hint"></p>
+          <div class="panel-actions">
+            <button type="submit" class="btn btn-primary btn-small">Tramitar y apuntar el pago</button>
+            <button type="button" class="btn btn-secondary btn-small" data-modal-close>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </div>
 </div>

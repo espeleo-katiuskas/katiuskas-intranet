@@ -63,6 +63,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.setPrice, "admin"))
 	mux.Handle("DELETE /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.deletePrice, "admin"))
 	mux.Handle("GET /api/v1/licenses", h.authenticator.Protect(h.list, "admin", "board"))
+	mux.Handle("POST /api/v1/licenses/process", h.authenticator.Protect(h.process, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/progress", h.authenticator.Protect(h.setProgress, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.setPayment, "admin"))
 	mux.Handle("DELETE /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.clearPayment, "admin"))
@@ -128,6 +129,14 @@ func writeRuleError(w http.ResponseWriter, err error) bool {
 		status, code = http.StatusConflict, "nothing_to_pay"
 	case errors.Is(err, ErrHasExtension):
 		status, code = http.StatusConflict, "license_has_extension"
+	case errors.Is(err, ErrAlreadyProcessed):
+		status, code = http.StatusConflict, "license_already_processed"
+	case errors.Is(err, ErrNotProcessable):
+		status, code = http.StatusConflict, "license_not_processable"
+	case errors.Is(err, ErrNoFederationAccount):
+		status, code = http.StatusConflict, "no_federation_account"
+	case errors.Is(err, ErrNoLicenses):
+		status, code = http.StatusBadRequest, "missing_fields"
 	case errors.Is(err, ErrUnknownTransaction):
 		status, code = http.StatusBadRequest, "unknown_transaction"
 	case errors.Is(err, ErrTransactionNotForLicenses):
@@ -332,6 +341,44 @@ func (h *Handler) setProgress(w http.ResponseWriter, r *http.Request) {
 			h.actorLogin(r.Context()), l.Type, login, fmtOptionalDate(l.ProcessedOn), fmtOptionalDate(l.DeliveredOn)))
 	}
 	httpapi.WriteJSON(w, http.StatusOK, l)
+}
+
+// process marks a batch of licenses as processed and records what the federation is paid for them.
+func (h *Handler) process(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		LicenseIDs []int64 `json:"license_ids"`
+		AccountID  int64   `json:"account_id"`
+		Amount     float64 `json:"amount"`
+		OccurredOn *string `json:"occurred_on"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	occurredOn, err := parseOptionalDate(body.OccurredOn)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on must be YYYY-MM-DD")
+		return
+	}
+	in := ProcessInput{LicenseIDs: body.LicenseIDs, AccountID: body.AccountID, Amount: body.Amount}
+	if occurredOn != nil {
+		in.OccurredOn = *occurredOn
+	}
+	list, transactionID, err := h.service.Process(r.Context(), in)
+	if errors.Is(err, ErrNotFound) {
+		httpapi.WriteError(w, http.StatusNotFound, "not_found", "license not found")
+		return
+	}
+	if writeRuleError(w, err) {
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not process licenses")
+		return
+	}
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("📮 %s ha marcado como tramitadas %d licencias y apuntado el pago de %.2f € a la federación.",
+		h.actorLogin(r.Context()), len(list), body.Amount))
+	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"processed": len(list), "transaction_id": transactionID})
 }
 
 func (h *Handler) setPayment(w http.ResponseWriter, r *http.Request) {

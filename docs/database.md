@@ -1919,6 +1919,7 @@ is its own or, if it has none, that of its parent account, and so on upwards (fu
 | `distribution_default` | boolean | no | false |
 | `material_rental` | boolean | no | false |
 | `material_sale` | boolean | no | false |
+| `federation_fees` | boolean | no | false |
 
 Notes on the columns:
 
@@ -1935,6 +1936,8 @@ Notes on the columns:
 - `material_rental`, `material_sale`: The account where the rentals, and the sales, of material are
   recorded (the income side of the transaction a sale or a rental writes). Only one of each; both
   have to be of type `income`.
+- `federation_fees`: The account where the payments to the federation for licenses are recorded.
+  Only one; it has to be of type `expense`.
 
 Constraints:
 
@@ -1948,6 +1951,7 @@ Indexes:
   `distribution_default`
 - unique `idx_accounts_material_rental` sobre `(material_rental)` when `material_rental`, and
   `idx_accounts_material_sale` likewise
+- unique `idx_accounts_federation_fees` on `(federation_fees)` when `federation_fees`
 - `idx_accounts_parent_id_position` sobre `(parent_id, position)`
 
 Triggers:
@@ -2376,3 +2380,7 @@ at the end; that database has to be recreated when a new migration appears.
   processes the types that have a price
 - `00089_board_single_offices.sql`: one president, one secretary and one treasurer at a time
   (exclusion constraint on `board_members`; it fails if the data already has two at once)
+- `00090_licenses_drop_issued_date.sql`: drops `licenses.issued_date`, since the date of a license
+  is the one it was processed on
+- `00091_accounts_federation_fees.sql`: `accounts.federation_fees`, the account of the payments to
+  the federation

@@ -1,9 +1,24 @@
 // /tramitar: what the federation's application asks for each license that is paid and not processed
 // yet, in the order it asks, with a button that copies each value. The licenses come from
 // GET /licenses?year= and the data of the people from GET /users. Admin and board read; an admin
-// also marks each license as processed from its row.
-import { apiFetch, escapeHtml, hasAnyRole, showError, showFeedback } from './api.js';
+// ticks the ones being sent and processes them together, which also records what the federation is
+// paid (POST /licenses/process).
+import {
+  apiFetch,
+  escapeHtml,
+  formatCurrency,
+  hasAnyRole,
+  showError,
+  showFeedback,
+} from './api.js';
 import { initPage } from './layout.js';
+import { initModal, openModal } from './modal.js';
+import {
+  accountOptions,
+  loadPaymentAccounts,
+  rememberAccount,
+  rememberedAccount,
+} from './payment-accounts.js';
 
 const user = await initPage({ requireAnyRole: ['admin', 'board'] });
 const isAdmin = hasAnyRole(user, ['admin']);
@@ -12,7 +27,16 @@ const yearSelect = document.getElementById('year-select');
 const body = document.getElementById('processing-body');
 const summary = document.getElementById('summary');
 
-let names = new Map(); // license id -> the name of its person
+const LAST_ACCOUNT_KEY = 'katiuskas:federation-account';
+const selectionTotal = document.getElementById('selection-total');
+const selectionBreakdown = document.getElementById('selection-breakdown');
+const processButton = document.getElementById('process-button');
+const processDialog = document.getElementById('process-dialog');
+const processForm = document.getElementById('process-form');
+initModal(processDialog, processForm);
+
+let pendingLicenses = [];
+const selected = new Set(); // ids of the ticked licenses
 const COLUMNS = 11;
 const GENDERS = { male: 'Masculino', female: 'Femenino' };
 
@@ -38,18 +62,29 @@ function cell(...values) {
   return `<td>${items.join('')}</td>`;
 }
 
+// A DNI or NIE with its leading zeros: 1234567A is 01234567A. Anything else (a passport) stays as it
+// is on file.
+function nationalId(value) {
+  const plain = value?.replace(/[\s.-]/g, '').toUpperCase() ?? '';
+  const match = plain.match(/^([XYZ]?)(\d+)([A-Z])$/);
+  if (!match) return value;
+  const [, prefix, digits, letter] = match;
+  return prefix + digits.padStart(prefix ? 7 : 8, '0') + letter;
+}
+
 // Under the type, in the first column, so that it is in sight without scrolling the table sideways.
-function processedButton(license) {
+function selectBox(license) {
   if (!isAdmin) return '';
-  return `<button type="button" class="btn btn-primary btn-small mark-processed" data-processed="${license.id}">Marcar tramitada</button>`;
+  const checked = selected.has(license.id) ? ' checked' : '';
+  return `<label class="checkbox-label select-license"><input type="checkbox" data-select="${license.id}"${checked}> Tramitar</label>`;
 }
 
 function rowHtml(license, person) {
   return `<tr>${[
-    cell(license.type).replace('</td>', `${processedButton(license)}</td>`),
-    cell(person.national_id),
-    cell(person.last_name),
-    cell(person.first_name),
+    cell(license.type).replace('</td>', `${selectBox(license)}</td>`),
+    cell(nationalId(person.national_id)),
+    cell(person.last_name.toLocaleUpperCase('es')),
+    cell(person.first_name.toLocaleUpperCase('es')),
     cell(...several(person.email)),
     cell(birthDate(person.birth_date)),
     cell(GENDERS[person.gender]),
@@ -73,11 +108,16 @@ async function load() {
       .sort(([, a], [, b]) =>
         `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'es'),
       );
-    names = new Map(pending.map(([l, p]) => [l.id, `${p.first_name} ${p.last_name}`]));
+    pendingLicenses = pending.map(([l]) => l);
+    // What was ticked and is no longer pending is not ticked any more.
+    for (const id of selected) {
+      if (!pendingLicenses.some((l) => l.id === id)) selected.delete(id);
+    }
     body.innerHTML = pending.length
       ? pending.map(([l, p]) => rowHtml(l, p)).join('')
       : `<tr><td colspan="${COLUMNS}">No hay ninguna licencia pagada y sin tramitar.</td></tr>`;
     summary.textContent = `${pending.length} ${pending.length === 1 ? 'licencia' : 'licencias'} por tramitar.`;
+    renderSelection();
   } catch (err) {
     showError(err.message);
   }
@@ -98,34 +138,99 @@ function loadYears() {
   yearSelect.value = String(asked);
 }
 
-// Processed today. It asks first, naming the person, since the row leaves the list.
-async function markProcessed(button) {
-  const id = Number(button.dataset.processed);
-  const who = names.get(id);
-  if (!confirm(`¿Marcar como tramitada hoy la licencia de ${who}?`)) return;
-  button.disabled = true;
-  try {
-    await apiFetch(`/licenses/${id}/progress`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        processed_on: new Date().toLocaleDateString('sv-SE'),
-        delivered_on: null,
-      }),
-    });
-    showFeedback(`Licencia de ${who} marcada como tramitada.`);
-    await load();
-  } catch (err) {
-    button.disabled = false;
-    showError(err.message);
-  }
+function selectedLicenses() {
+  return pendingLicenses.filter((l) => selected.has(l.id));
 }
 
-body.addEventListener('click', async (event) => {
-  const processed = event.target.closest('button[data-processed]');
-  if (processed) {
-    await markProcessed(processed);
+function total(licenses) {
+  // In cents, so that adding does not leave a long tail of decimals.
+  return licenses.reduce((sum, l) => sum + Math.round((l.price ?? 0) * 100), 0) / 100;
+}
+
+function countText(n) {
+  return `${n} ${n === 1 ? 'licencia' : 'licencias'}`;
+}
+
+function renderSelection() {
+  const chosen = selectedLicenses();
+  const byType = new Map();
+  for (const l of chosen) {
+    const name = l.extends_license_id ? `${l.type} (ampliación)` : l.type;
+    byType.set(name, (byType.get(name) ?? 0) + 1);
+  }
+  selectionTotal.textContent = chosen.length
+    ? `${countText(chosen.length)}, ${formatCurrency(total(chosen))}.`
+    : 'Ninguna.';
+  selectionBreakdown.innerHTML = [...byType]
+    .sort(([a], [b]) => a.localeCompare(b, 'es'))
+    .map(([name, n]) => `<li>${n} × ${escapeHtml(name)}</li>`)
+    .join('');
+  processButton.disabled = chosen.length === 0;
+}
+
+body.addEventListener('change', (event) => {
+  const box = event.target.closest('input[data-select]');
+  if (!box) return;
+  const id = Number(box.dataset.select);
+  if (box.checked) selected.add(id);
+  else selected.delete(id);
+  renderSelection();
+});
+
+processButton.addEventListener('click', async () => {
+  let accounts;
+  try {
+    accounts = await loadPaymentAccounts();
+  } catch (err) {
+    showError(err.message);
     return;
   }
+  const chosen = selectedLicenses();
+  document.getElementById('process-count').textContent =
+    `Se marcan como tramitadas ${countText(chosen.length)}.`;
+  document.getElementById('process-account').innerHTML = accountOptions(
+    accounts.assets,
+    rememberedAccount(LAST_ACCOUNT_KEY),
+  );
+  document.getElementById('process-amount').value = total(chosen).toFixed(2);
+  document.getElementById('process-date').value = new Date().toLocaleDateString('sv-SE');
+  const hint = document.getElementById('process-hint');
+  hint.textContent = accounts.federation
+    ? `El pago se anota en Contabilidad en «${accounts.federation.name}». El importe propuesto es la suma de los precios: cámbialo si la federación cobra otra cosa.`
+    : 'No hay ninguna cuenta marcada para pagar a la federación: se marca al editar una cuenta de gastos, en Contabilidad.';
+  processForm.querySelector('button[type="submit"]').disabled = !accounts.federation;
+  openModal(processDialog);
+});
+
+processForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submit = processForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  const account = document.getElementById('process-account').value;
+  const count = selected.size;
+  try {
+    await apiFetch('/licenses/process', {
+      method: 'POST',
+      body: JSON.stringify({
+        license_ids: [...selected],
+        account_id: Number(account),
+        amount: Number(document.getElementById('process-amount').value),
+        occurred_on: document.getElementById('process-date').value,
+      }),
+    });
+    rememberAccount(LAST_ACCOUNT_KEY, account);
+    processDialog.close();
+    selected.clear();
+    showFeedback(`${countText(count)} marcadas como tramitadas y pago apuntado.`);
+    await load();
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+body.addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-copy]');
   if (!button) return;
   try {
@@ -140,6 +245,7 @@ body.addEventListener('click', async (event) => {
 });
 
 yearSelect.addEventListener('change', () => {
+  selected.clear();
   history.replaceState(null, '', `?year=${yearSelect.value}`);
   load();
 });
