@@ -2884,8 +2884,8 @@ it — see [Accounting](backend-internals.md#accounting)).
   a datum that is not on file shows "Falta". It is built from `GET /licenses?year=` and `GET
   /users`.
 - An admin ticks "Tramitar", under the type of license, in the ones being sent. Below the table,
-  "Licencias marcadas" says how many there are, what their prices add up to and how many of each
-  type (an extension is counted apart).
+  "Licencias marcadas" has a line for each type and price ("2 licencias «A BASICA» × 56,00 € =
+  112,00 €"; an extension is counted apart) and then the total of licenses and money.
 - "Marcar como tramitadas…" opens a dialog with the asset account the money comes out of (the last
   one used is remembered), the amount (the sum of the prices, which can be changed) and the date.
   `POST /licenses/process` marks them all as processed that day and records the payment to the

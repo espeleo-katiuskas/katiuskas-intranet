@@ -151,20 +151,27 @@ function countText(n) {
   return `${n} ${n === 1 ? 'licencia' : 'licencias'}`;
 }
 
+// A line for each type and price (two licenses of a type may have been entered at different prices):
+// "2 licencias «A BASICA» × 56,00 € = 112,00 €", and below them the sum of all.
 function renderSelection() {
   const chosen = selectedLicenses();
-  const byType = new Map();
+  const groups = new Map();
   for (const l of chosen) {
     const name = l.extends_license_id ? `${l.type} (ampliación)` : l.type;
-    byType.set(name, (byType.get(name) ?? 0) + 1);
+    const key = JSON.stringify([name, l.price ?? 0]);
+    if (!groups.has(key)) groups.set(key, { name, price: l.price ?? 0, licenses: [] });
+    groups.get(key).licenses.push(l);
   }
-  selectionTotal.textContent = chosen.length
-    ? `${countText(chosen.length)}, ${formatCurrency(total(chosen))}.`
-    : 'Ninguna.';
-  selectionBreakdown.innerHTML = [...byType]
-    .sort(([a], [b]) => a.localeCompare(b, 'es'))
-    .map(([name, n]) => `<li>${n} × ${escapeHtml(name)}</li>`)
+  selectionBreakdown.innerHTML = [...groups.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.price - b.price)
+    .map(
+      (g) =>
+        `<li>${countText(g.licenses.length)} «${escapeHtml(g.name)}» × ${escapeHtml(formatCurrency(g.price))} = ${escapeHtml(formatCurrency(total(g.licenses)))}</li>`,
+    )
     .join('');
+  selectionTotal.innerHTML = chosen.length
+    ? `<strong>Total: ${countText(chosen.length)}, ${escapeHtml(formatCurrency(total(chosen)))}</strong>`
+    : 'Ninguna.';
   processButton.disabled = chosen.length === 0;
 }
 
