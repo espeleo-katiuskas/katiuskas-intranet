@@ -23,13 +23,13 @@ import {
   syncArticleFields,
 } from './distribution-common.js';
 import { initNumbers } from './distribution-numbers.js';
+import { initEvents } from './distribution-events.js';
 import { initOrders } from './distribution-orders.js';
-import { initPayments } from './distribution-payments.js';
 import { initSale } from './distribution-sale.js';
 
 // Everything for the people who manage one distribution (admin, board and material) in one page: at
 // the top what can be done to the distribution itself (take it to another state, edit it, delete
-// it) and below, as sections, its orders, its payments and its numbers. It is reached with the
+// it) and below, as sections, its orders, its events and its numbers. It is reached with the
 // "Gestionar este reparto" button of the distribution's own page.
 const viewer = await initPage({ requireAnyRole: ['admin', 'board', 'material'] });
 const canMarkPaid = hasAnyRole(viewer, ['admin', 'board']);
@@ -52,16 +52,10 @@ try {
   throw err;
 }
 
-// Whether there is something to pay (so a list of payments makes sense) and some article has its
-// numbers described (so there is something to list).
-const hasPrices = () =>
-  distribution.price > 0 ||
-  (distribution.extra_price ?? 0) > 0 ||
-  distribution.articles.some((a) => a.price > 0);
+// Whether some article has its numbers described (so there is something to list).
 const hasNumbers = () => distribution.articles.some((a) => a.identifier_fields.length > 0);
 
-// The sections: each one has `reload`, for when the distribution changes. What data-roles removed
-// from the page (payments, for material) is not there to start.
+// The sections: each one has `reload`, for when the distribution changes.
 const sections = [];
 // The sale over the counter (admin and board), once its dialog is set up.
 let sale = null;
@@ -99,15 +93,10 @@ function renderHeader() {
     if (previous) back.textContent = `Volver a «${distributionStatusLabels[previous]}»`;
     if (next) forward.textContent = `Pasar a «${distributionStatusLabels[next]}»`;
   }
-  // Payments only where there is something to pay, numbers only where some article has them.
-  for (const [name, shown] of [
-    ['payments', hasPrices()],
-    ['numbers', hasNumbers()],
-  ]) {
-    const section = document.getElementById(`section-${name}`);
-    if (section) section.hidden = !shown;
-    const link = document.getElementById(`index-${name}`);
-    if (link) link.hidden = !shown;
+  // Numbers only where some article has them.
+  for (const id of ['section-numbers', 'index-numbers']) {
+    const element = document.getElementById(id);
+    if (element) element.hidden = !hasNumbers();
   }
 }
 
@@ -277,7 +266,7 @@ renderHeader();
 // The sections ask for what they need at once; each one draws when its own data arrives.
 const numbers = initNumbers({ base, canOpenPeople });
 sections.push(numbers);
-let payments = null;
+let events = null;
 const loading = [
   numbers.reload(distribution),
   initOrders({
@@ -290,27 +279,25 @@ const loading = [
       distribution = fresh;
       renderHeader();
     },
-    // Paying, handing out or numbering in the orders changes the payments and the numbers.
+    // Paying, handing out or numbering in the orders changes the events and the numbers.
     onOrdersChanged: () => {
       numbers.reload(distribution);
-      payments?.reload();
+      events?.reload();
     },
   }).then((orders) => sections.push(orders)),
 ];
-if (canMarkPaid) {
-  loading.push(
-    initPayments({ base }).then((section) => {
-      payments = section;
-      sections.push(section);
-    }),
-  );
-}
+loading.push(
+  initEvents({ base, canSeeMoney: canMarkPaid, canOpenPeople }).then((section) => {
+    events = section;
+    sections.push(section);
+  }),
+);
 await Promise.all(loading);
 sale = await initSale({
   id,
   base,
   distribution,
-  // A sale changes the orders, the payments, the numbers and what is left of each article.
+  // A sale changes the orders, the events, the numbers and what is left of each article.
   onSold: async () => {
     distribution = await apiFetch(base);
     await distributionChanged();

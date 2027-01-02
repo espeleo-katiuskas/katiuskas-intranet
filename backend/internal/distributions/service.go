@@ -684,7 +684,7 @@ func (s *Service) RemoveIdentifiers(ctx context.Context, distributionID, id int6
 // ClearPickup undoes a delivery of quantity units of the row (all of what was
 // delivered when 0), or of the given delivered identifiers: they go back to not
 // being handed out, and the numbers stay assigned to the row.
-func (s *Service) ClearPickup(ctx context.Context, distributionID, id int64, quantity int, identifiers []string) error {
+func (s *Service) ClearPickup(ctx context.Context, distributionID, id int64, quantity int, identifiers []string, byID int64) error {
 	if quantity < 0 {
 		return ErrInvalidQuantity
 	}
@@ -695,7 +695,7 @@ func (s *Service) ClearPickup(ctx context.Context, distributionID, id int64, qua
 	if identifiers, err = expandTokens(d, u, identifiers); err != nil {
 		return err
 	}
-	return s.repo.ClearPickup(ctx, distributionID, id, quantity, identifiers)
+	return s.repo.ClearPickup(ctx, distributionID, id, quantity, identifiers, byID)
 }
 
 // distributionAndUnit fetches both.
@@ -711,7 +711,7 @@ func (s *Service) distributionAndUnit(ctx context.Context, distributionID, id in
 // ReturnUnits takes back units that were handed out and aren't paid: they leave
 // the order (it gets smaller) and their numbers are free again; see
 // Repository.ReturnUnits.
-func (s *Service) ReturnUnits(ctx context.Context, distributionID, id int64, quantity int, identifiers []string) error {
+func (s *Service) ReturnUnits(ctx context.Context, distributionID, id int64, quantity int, identifiers []string, byID int64) error {
 	d, u, err := s.distributionAndUnit(ctx, distributionID, id)
 	if err != nil {
 		return err
@@ -725,7 +725,7 @@ func (s *Service) ReturnUnits(ctx context.Context, distributionID, id int64, qua
 	if identifiers, err = expandTokens(d, u, identifiers); err != nil {
 		return err
 	}
-	return s.repo.ReturnUnits(ctx, distributionID, id, quantity, identifiers)
+	return s.repo.ReturnUnits(ctx, distributionID, id, quantity, identifiers, byID)
 }
 
 func (s *Service) MarkPaid(ctx context.Context, distributionID int64, payments []Payment, markedByID, assetAccountID int64) (int, error) {
@@ -766,9 +766,8 @@ func (s *Service) ClearPaid(ctx context.Context, distributionID, id int64, quant
 	return s.repo.ClearPaid(ctx, distributionID, id, quantity, identifiers, byID, assetAccountID)
 }
 
-// ListPayments lists the payments of every distribution, newest first.
-func (s *Service) ListPayments(ctx context.Context, f PaymentFilter) ([]PaymentEntry, error) {
-	return s.repo.ListPayments(ctx, f)
+func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, error) {
+	return s.repo.ListEvents(ctx, f)
 }
 
 func (s *Service) Order(ctx context.Context, distributionID int64) (Order, error) {

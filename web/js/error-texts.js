@@ -27,6 +27,7 @@ const texts = {
   invalid_body: 'Los datos enviados no son válidos.',
   invalid_id: 'El identificador no es válido.',
   invalid_date: 'La fecha no es válida.',
+  invalid_kind: 'El tipo de evento no es válido.',
   invalid_date_range: 'La fecha de fin no puede ser anterior a la de inicio.',
   invalid_item_code:
     'El código no puede ser solo números: añádele alguna letra o un guion (por ejemplo, C-12).',

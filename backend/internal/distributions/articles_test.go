@@ -1093,7 +1093,6 @@ func TestListOfPaymentsOfADistributionIsChronologicalWithItsRunningTotal(t *test
 	e := newEnv(t)
 	admin := e.newPerson(t, "", "admin")
 	board := e.newPerson(t, "2020-01-01", "member", "board")
-	material := e.newPerson(t, "2020-01-01", "member", "material")
 	a := e.newPerson(t, "2020-01-01", "member")
 	b := e.newPerson(t, "2020-01-01", "member")
 	lot := newDeliveringLottery(t, e, admin, lotteryWithNumbers())
@@ -1105,14 +1104,11 @@ func TestListOfPaymentsOfADistributionIsChronologicalWithItsRunningTotal(t *test
 		body["unit_id"] = u.ID
 		mustStatus(t, e.do("POST", distributionPath(d.ID)+"/payments", by.token, map[string]any{"payments": []map[string]any{body}}), http.StatusNoContent)
 	}
-	list := func(d distributions.Distribution, query string) []distributions.PaymentEntry {
-		return decode[[]distributions.PaymentEntry](t, mustStatus(t, e.do("GET", distributionPath(d.ID)+"/payments"+query, board.token, nil), http.StatusOK))
+	list := func(d distributions.Distribution, query string) []distributions.Event {
+		return decode[[]distributions.Event](t, mustStatus(t, e.do("GET", distributionPath(d.ID)+"/events?kind=payment"+query, board.token, nil), http.StatusOK))
 	}
 
-	// Who sees it: admin and board; not material, not a member.
-	expect(t, e.do("GET", distributionPath(lot.ID)+"/payments", material.token, nil), http.StatusForbidden, "forbidden")
-	expect(t, e.do("GET", distributionPath(lot.ID)+"/payments", a.token, nil), http.StatusForbidden, "forbidden")
-	expect(t, e.do("GET", distributionPath(lot.ID+100000)+"/payments", board.token, nil), http.StatusNotFound, "not_found")
+	expect(t, e.do("GET", distributionPath(lot.ID+100000)+"/events", board.token, nil), http.StatusNotFound, "not_found")
 	if got := list(lot, ""); len(got) != 0 {
 		t.Fatalf("nothing paid yet: %+v", got)
 	}
@@ -1145,22 +1141,22 @@ func TestListOfPaymentsOfADistributionIsChronologicalWithItsRunningTotal(t *test
 	}
 	for i, w := range want {
 		g := got[i]
-		if g.Quantity != w.quantity || g.Amount != w.amount || g.TotalAfter != w.total || g.RecordedByLogin != w.by || g.Description != w.what {
+		if g.Quantity != w.quantity || *g.Amount != w.amount || *g.TotalAfter != w.total || g.RecordedByLogin != w.by || g.Description != w.what {
 			t.Errorf("entry %d: expected %+v, got %+v", i, w, g)
 		}
 	}
-	if got[0].PaidByLogin != a.Login || strings.Join(got[0].Identifiers, ",") != "0002" || got[1].PaidByLogin != b.Login ||
-		strings.Join(got[1].Identifiers, ",") != "124/1,124/2" || got[0].DistributionName != lot.Name || got[0].OccurredAt.IsZero() {
+	if got[0].BeneficiaryLogin != a.Login || strings.Join(got[0].Identifiers, ",") != "0002" || got[1].BeneficiaryLogin != b.Login ||
+		strings.Join(got[1].Identifiers, ",") != "124/1,124/2" || got[0].OccurredAt.IsZero() {
 		t.Errorf("unexpected entries: %+v / %+v", got[0], got[1])
 	}
 	one := list(other, "")
-	if len(one) != 1 || one[0].TotalAfter != 20 || one[0].PaidByLogin != a.Login || len(one[0].Identifiers) != 0 {
+	if len(one) != 1 || *one[0].TotalAfter != 20 || one[0].BeneficiaryLogin != a.Login || len(one[0].Identifiers) != 0 {
 		t.Errorf("unexpected list of the other distribution: %+v", one)
 	}
 
 	// Paging, and the total isn't restarted by it.
-	page := list(lot, "?limit=2&offset=2")
-	if len(page) != 2 || page[0].TotalAfter != 15 {
+	page := list(lot, "&limit=2&offset=2")
+	if len(page) != 2 || *page[0].TotalAfter != 15 {
 		t.Errorf("unexpected page: %+v", page)
 	}
 	// A range of days leaves entries out without changing the totals of those it keeps.
@@ -1170,14 +1166,14 @@ func TestListOfPaymentsOfADistributionIsChronologicalWithItsRunningTotal(t *test
 	if err := e.tx.QueryRow(context.Background(), `SELECT current_date::text`).Scan(&today); err != nil {
 		t.Fatal(err)
 	}
-	if in := list(lot, "?from="+today+"&to="+today); len(in) != 4 || in[0].TotalAfter != 50 {
+	if in := list(lot, "&from="+today+"&to="+today); len(in) != 4 || *in[0].TotalAfter != 50 {
 		t.Errorf("today should have them all: %+v", in)
 	}
-	if none := list(lot, "?to=2000-01-01"); len(none) != 0 {
+	if none := list(lot, "&to=2000-01-01"); len(none) != 0 {
 		t.Errorf("nothing before 2000: %+v", none)
 	}
-	expect(t, e.do("GET", distributionPath(lot.ID)+"/payments?from=yesterday", board.token, nil), http.StatusBadRequest, "invalid_date")
-	expect(t, e.do("GET", distributionPath(lot.ID)+"/payments?from=2026-02-01&to=2026-01-01", board.token, nil), http.StatusBadRequest, "invalid_date_range")
+	expect(t, e.do("GET", distributionPath(lot.ID)+"/events?from=yesterday", board.token, nil), http.StatusBadRequest, "invalid_date")
+	expect(t, e.do("GET", distributionPath(lot.ID)+"/events?from=2026-02-01&to=2026-01-01", board.token, nil), http.StatusBadRequest, "invalid_date_range")
 
 	// An order with something paid can't be deleted; taking the payment off comes
 	// first, and the entries stay.
@@ -1186,9 +1182,61 @@ func TestListOfPaymentsOfADistributionIsChronologicalWithItsRunningTotal(t *test
 	mustStatus(t, e.do("POST", orderPath+"/payment/reversal", admin.token, nil), http.StatusNoContent)
 	mustStatus(t, e.do("DELETE", orderPath, admin.token, nil), http.StatusNoContent)
 	after := list(other, "")
-	if len(after) != 2 || after[0].Quantity != -4 || after[0].Amount != -20 || after[0].TotalAfter != 0 || after[0].UnitID != nil || after[0].RecordedByLogin != admin.Login {
+	if len(after) != 2 || after[0].Quantity != -4 || *after[0].Amount != -20 || *after[0].TotalAfter != 0 || after[0].UnitID != nil || after[0].RecordedByLogin != admin.Login {
 		t.Errorf("unexpected entries after deleting the order: %+v", after)
 	}
+}
+
+func TestTheEventsOfADistributionAreItsOrdersPaymentsAndDeliveries(t *testing.T) {
+	e := newEnv(t)
+	admin := e.newPerson(t, "", "admin")
+	material := e.newPerson(t, "2020-01-01", "member", "material")
+	a := e.newPerson(t, "2020-01-01", "member")
+	d := newDeliveringLottery(t, e, admin, lottery())
+	u := decode[distributions.Unit](t, mustStatus(t, ask(e, d, a, 0, 6), http.StatusCreated))
+	path := fmt.Sprintf("%s/%d", unitsPath(d.ID), u.ID)
+	mustStatus(t, e.do("POST", distributionPath(d.ID)+"/payments", admin.token, map[string]any{"payments": []map[string]any{{"unit_id": u.ID, "quantity": 2}}}), http.StatusNoContent)
+	mustStatus(t, e.do("POST", distributionPath(d.ID)+"/pickups", material.token, map[string]any{"deliveries": []map[string]any{{"unit_id": u.ID, "quantity": 3}}, "picked_up_by_login": a.Login}), http.StatusNoContent)
+	mustStatus(t, e.do("DELETE", path+"/pickup?quantity=1", material.token, nil), http.StatusNoContent)
+	mustStatus(t, e.do("POST", path+"/return", admin.token, map[string]any{"quantity": 2}), http.StatusNoContent)
+
+	list := func(who person, query string) []distributions.Event {
+		return decode[[]distributions.Event](t, mustStatus(t, e.do("GET", distributionPath(d.ID)+"/events"+query, who.token, nil), http.StatusOK))
+	}
+	summary := func(events []distributions.Event) string {
+		var out []string
+		for _, ev := range events {
+			out = append(out, fmt.Sprintf("%s %d", ev.Kind, ev.Quantity))
+		}
+		return strings.Join(out, ", ")
+	}
+	// All in one transaction, so at the same instant: deliveries before payments before orders, and
+	// the newest of each first. The order is the row as it is now.
+	all := list(admin, "")
+	if got, want := summary(all), "delivery -2, delivery -1, delivery 3, payment 2, order 4"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if all[2].PickedUpByLogin == nil || *all[2].PickedUpByLogin != a.Login || all[2].RecordedByLogin != material.Login || all[1].PickedUpByLogin != nil {
+		t.Errorf("unexpected deliveries: %+v", all[:3])
+	}
+	if all[3].Amount == nil || *all[3].Amount != 10 || all[3].TotalAfter == nil || *all[3].TotalAfter != 10 || all[3].TransactionID == nil {
+		t.Errorf("unexpected payment: %+v", all[3])
+	}
+	if got := summary(list(admin, "?kind=payment")); got != "payment 2" {
+		t.Errorf("payments: %q", got)
+	}
+	if got := summary(list(admin, "?kind=order&limit=1")); got != "order 4" {
+		t.Errorf("orders: %q", got)
+	}
+	// Material does not see the payments.
+	if got := summary(list(material, "")); strings.Contains(got, "payment") {
+		t.Errorf("material saw payments: %q", got)
+	}
+	if got := list(material, "?kind=payment"); len(got) != 0 {
+		t.Errorf("material saw payments: %+v", got)
+	}
+	expect(t, e.do("GET", distributionPath(d.ID)+"/events", a.token, nil), http.StatusForbidden, "forbidden")
+	expect(t, e.do("GET", distributionPath(d.ID)+"/events?kind=nothing", admin.token, nil), http.StatusBadRequest, "invalid_kind")
 }
 
 func TestNumbersNotInTheStateAnOperationNeedsAreNamedInTheError(t *testing.T) {

@@ -23,7 +23,8 @@ Contents:
 - [Material](#material): `material_items`, `material_types`, `material_type_attributes`,
   `material_attribute_options`, `material_movements`, `material_item_quantities`
 - [Distributions](#distributions): `distributions`, `distribution_options`, `distribution_articles`,
-  `distribution_units`, `distribution_unit_identifiers`, `distribution_payments`
+  `distribution_units`, `distribution_unit_identifiers`, `distribution_payments`,
+  `distribution_deliveries`
 - [Accounting](#accounting): `accounts`, `transactions`, `transaction_entries`
 - [Club information](#club-information): `club_info_items`
 - [Transaction files](#transaction-files): `transaction_files`
@@ -56,7 +57,7 @@ Contents:
   license (December 31st of its `year`), the automatic roles (`member`, `former_member`, `board`),
   the stock of each material item (view `material_item_quantities`), the effective type of an
   account, the balance and the last movement of an account, and the running balance of a ledger or
-  of the payment list of a distribution.
+  of the payments of a distribution.
 - **Where the rules live**: whatever PostgreSQL can express with a constraint (`CHECK`, `UNIQUE`,
   foreign keys, `EXCLUDE`, triggers) is in the database, and the tests really use it, without
   simulating it. What depends on several rows or on other tables and does not fit in a constraint is
@@ -96,6 +97,7 @@ areas ──< areas (a tree), places              place_types ──< places ─
 distributions ──┬─< distribution_options
                 ├─< distribution_articles ──< distribution_unit_identifiers
                 ├─< distribution_units ──< distribution_unit_identifiers
+                ├─< distribution_deliveries
                 └─< distribution_payments  >── transactions
 
 accounts ──< accounts (parent_id)         accounts ──< transaction_entries >── transactions
@@ -1895,6 +1897,44 @@ Indexes:
 - `idx_distribution_payments_occurred_at` sobre `(occurred_at, id)`
 - `idx_distribution_payments_transaction_id` sobre `(transaction_id)`
 
+### `distribution_deliveries`
+
+The deliveries of a distribution as they happened: each one, and each one undone or unit returned
+(negative quantity), leaves an entry.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | bigint | no | identity |
+| `distribution_id` | bigint | no |  |
+| `unit_id` | bigint | yes |  |
+| `beneficiary_id` | bigint | no |  |
+| `description` | text | no |  |
+| `quantity` | integer | no |  |
+| `identifiers` | text[] | no | '{}'[] |
+| `occurred_at` | timestamptz | no | now() |
+| `recorded_by_id` | bigint | no |  |
+| `picked_up_by_id` | bigint | yes |  |
+
+Notes on the columns:
+
+- `beneficiary_id`: The member of the order.
+- `picked_up_by_id`: Who got the units; empty in a negative entry.
+- The other columns are like those of `distribution_payments`.
+- Deliveries from before this table existed are one entry per order, at the time of the last one
+  (one per time of delivery for numbered articles).
+
+Constraints:
+
+- primary key (id)
+- `beneficiary_id`, `recorded_by_id`, `picked_up_by_id` → `users(id)`
+- `distribution_id` → `distributions(id)`, deleted by the code together with it
+- `unit_id` → `distribution_units(id)`: the code sets it to empty when the order is deleted
+- `distribution_deliveries_quantity_check`: `quantity <> 0`
+
+Indexes:
+
+- `idx_distribution_deliveries_distribution` sobre `(distribution_id, occurred_at, id)`
+
 ## Accounting
 
 ### `accounts`
@@ -2384,3 +2424,5 @@ at the end; that database has to be recreated when a new migration appears.
   is the one it was processed on
 - `00091_accounts_federation_fees.sql`: `accounts.federation_fees`, the account of the payments to
   the federation
+- `00092_distribution_deliveries.sql`: `distribution_deliveries`, filled with what was already
+  handed out

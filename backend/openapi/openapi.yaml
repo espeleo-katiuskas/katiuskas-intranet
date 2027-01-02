@@ -4963,39 +4963,37 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "not_eligible, not_deliverable, article_exhausted, article_person_limit, not_enough_numbers, identifier_taken or identifiers_missing." }
 
-  /distributions/{id}/payments:
+  /distributions/{id}/events:
     get:
-      summary: List the payments of a distribution
+      summary: List the history of a distribution
       description: >
-        Requires admin or board (it says who paid what). Every payment marked in
-        the distribution, newest first: when, who wrote it down, whose order it
-        was for (the person who paid), what it was and how many units, the money,
-        the numbers it was about, and `total_after`, what the distribution had
-        collected up to and including the entry. Taking a payment off is an entry
-        with the signs changed. `total_after` is summed over the distribution's whole history,
-        so it doesn't restart at the edge of a filter or a page. Narrowed by an
-        inclusive range `from`/`to` (YYYY-MM-DD; 400 invalid_date,
-        invalid_date_range) and paged by `limit`/`offset` (default 50, at most
-        100). What was paid before this list existed is one entry per order, at
-        the date of its last payment.
+        Requires admin, board or material. What was asked for, paid and handed out, newest first.
+        Payments are left out for material. An order is a row of units somebody entered, as it is
+        now, at the time it was asked for; a payment taken off, a delivery undone and units returned
+        have a negative `quantity`. `total_after` is summed over the distribution's whole history, so
+        it does not restart at a filter or a page. What was paid or handed out before each was logged
+        is one entry per order, at the time of the last one. Paged by `limit`/`offset` (default 50, at most 100).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [order, payment, delivery] } }
         - { name: from, in: query, required: false, schema: { type: string, format: date } }
         - { name: to, in: query, required: false, schema: { type: string, format: date } }
         - { name: limit, in: query, required: false, schema: { type: integer } }
         - { name: offset, in: query, required: false, schema: { type: integer } }
       responses:
         "200":
-          description: Payments
+          description: Events
           content:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/DistributionPayment" }
-        "400": { description: invalid_date or invalid_date_range. }
-        "403": { description: Neither admin nor board. }
+                items: { $ref: "#/components/schemas/DistributionEvent" }
+        "400": { description: "invalid_kind, invalid_date or invalid_date_range." }
+        "403": { description: "Neither admin, board nor material." }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /distributions/{id}/payments:
     post:
       summary: Mark units as paid
       description: >
@@ -7162,24 +7160,25 @@ components:
         pickup_recorded_by_login: { type: string, description: "Who wrote the collection down (admin, board or material)." }
         picked_up_by_login: { type: string, description: Who it was handed to; not necessarily the beneficiary. }
 
-    DistributionPayment:
+    DistributionEvent:
       type: object
       properties:
-        id: { type: integer }
-        distribution_id: { type: integer }
-        distribution_name: { type: string }
-        unit_id: { type: integer, description: The order it was about; absent if it was deleted since. }
-        transaction_id: { type: integer, description: The accounting transaction that recorded it; absent for payments made before there were any. }
+        kind: { type: string, enum: [order, payment, delivery] }
         occurred_at: { type: string, format: date-time }
-        recorded_by_login: { type: string, description: Who wrote the payment down. }
+        unit_id: { type: integer, description: Absent once the order is deleted. }
+        beneficiary_login: { type: string }
+        beneficiary_name: { type: string }
+        recorded_by_login: { type: string }
         recorded_by_name: { type: string }
-        paid_by_login: { type: string, description: "Whose order it was for, the person who paid." }
-        paid_by_name: { type: string }
-        description: { type: string, description: "What was paid for, the article or the distribution." }
-        quantity: { type: integer, description: "Units, negative when a payment was taken off." }
-        amount: { type: number, description: "Money, with the sign of quantity." }
-        identifiers: { type: array, items: { type: string }, description: "The numbers it was about, in an article with numbers." }
-        total_after: { type: number, description: What the distribution had collected up to and including this entry. }
+        description: { type: string, description: "The article, or the distribution." }
+        quantity: { type: integer }
+        identifiers: { type: array, items: { type: string } }
+        choices: { type: object, additionalProperties: { type: string }, description: Orders only. }
+        amount: { type: number, description: Payments only. }
+        total_after: { type: number, description: Payments only. }
+        transaction_id: { type: integer, description: Payments only. }
+        picked_up_by_login: { type: string, description: Deliveries only. }
+        picked_up_by_name: { type: string, description: Deliveries only. }
 
     DistributionOrder:
       type: object

@@ -574,6 +574,11 @@ func deleteUnitsWhere(ctx context.Context, tx pgx.Tx, where string, args ...any)
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
+		UPDATE distribution_deliveries SET unit_id = NULL
+		WHERE unit_id IN (SELECT id FROM distribution_units WHERE `+where+`)`, args...); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 		DELETE FROM distribution_unit_identifiers
 		WHERE unit_id IN (SELECT id FROM distribution_units WHERE `+where+`)`, args...); err != nil {
 		return err
@@ -607,7 +612,7 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 	}
 	// What is left of the distribution goes with it: its log of payments (the transactions that
 	// recorded them stay in the accounting), its options and its articles.
-	for _, table := range []string{"distribution_payments", "distribution_options", "distribution_articles"} {
+	for _, table := range []string{"distribution_payments", "distribution_deliveries", "distribution_options", "distribution_articles"} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE distribution_id = $1`, id); err != nil {
 			return err
 		}
@@ -1197,44 +1202,6 @@ func paymentDescription(group []loggedPayment, total float64) string {
 	return fmt.Sprintf("Pago de %s en «%s»: %s", group[0].beneficiary, group[0].distribution, what)
 }
 
-// ListPayments lists the payments, newest first, with what each distribution had
-// collected after each — summed over its whole history, whatever the filter
-// leaves out, so it never restarts at the edge of a range.
-func (r *Repository) ListPayments(ctx context.Context, f PaymentFilter) ([]PaymentEntry, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT * FROM (
-			SELECT p.id, p.distribution_id, d.name, p.unit_id, p.transaction_id, p.occurred_at,
-			       rb.login, rb.first_name || ' ' || rb.last_name, b.login, b.first_name || ' ' || b.last_name,
-			       p.description, p.quantity, p.amount::float8, p.identifiers,
-			       SUM(p.amount) OVER (PARTITION BY p.distribution_id ORDER BY p.occurred_at, p.id)::float8 AS total_after
-			FROM distribution_payments p
-			JOIN distributions d ON d.id = p.distribution_id
-			JOIN users rb ON rb.id = p.recorded_by_id
-			JOIN users b ON b.id = p.beneficiary_id
-			WHERE ($1::bigint IS NULL OR p.distribution_id = $1)
-		) x
-		WHERE ($2::timestamptz IS NULL OR occurred_at >= $2::timestamptz)
-		  AND ($3::timestamptz IS NULL OR occurred_at < $3::timestamptz + interval '1 day')
-		ORDER BY occurred_at DESC, id DESC
-		LIMIT $4 OFFSET $5
-	`, f.DistributionID, f.From, f.To, f.Limit, f.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []PaymentEntry{}
-	for rows.Next() {
-		var e PaymentEntry
-		if err := rows.Scan(&e.ID, &e.DistributionID, &e.DistributionName, &e.UnitID, &e.TransactionID, &e.OccurredAt,
-			&e.RecordedByLogin, &e.RecordedByName, &e.PaidByLogin, &e.PaidByName,
-			&e.Description, &e.Quantity, &e.Amount, &e.Identifiers, &e.TotalAfter); err != nil {
-			return nil, err
-		}
-		list = append(list, e)
-	}
-	return list, rows.Err()
-}
-
 // Deliver marks the deliveries as handed out to pickedUpByID, recorded by
 // recordedByID, all or nothing, and says how many units went. Each is some
 // units of a row (all that are still to go when Quantity is 0), more than that
@@ -1265,7 +1232,7 @@ func (r *Repository) Deliver(ctx context.Context, distributionID int64, deliveri
 		}
 		remaining := quantity - picked
 		n := dl.Quantity
-		var pending []string
+		var pending, chosen []string
 		if numbered {
 			if pending, err = markedItems(ctx, tx, dl.UnitID, "", "delivered_at"); err != nil {
 				return 0, err
@@ -1291,7 +1258,7 @@ func (r *Repository) Deliver(ctx context.Context, distributionID int64, deliveri
 			return 0, ErrAlreadyPickedUp
 		}
 		if numbered {
-			chosen := dl.Identifiers
+			chosen = dl.Identifiers
 			if len(chosen) == 0 {
 				if len(pending) < n {
 					return 0, ErrIdentifiersMissing
@@ -1314,6 +1281,9 @@ func (r *Repository) Deliver(ctx context.Context, distributionID int64, deliveri
 				pickup_recorded_by_id = $3, picked_up_by_id = $4
 			WHERE id = $1
 		`, dl.UnitID, n, recordedByID, pickedUpByID); err != nil {
+			return 0, err
+		}
+		if err := logDelivery(ctx, tx, dl.UnitID, n, chosen, recordedByID, &pickedUpByID); err != nil {
 			return 0, err
 		}
 		total += n
@@ -1420,7 +1390,7 @@ func takeLast(available, specified []string, q int, notAmong error) ([]string, e
 // handed out when 0), or the given delivered Identifiers, go back to not
 // being handed out. The numbers stay assigned to the row. Undoing more than
 // was delivered is ErrInvalidQuantity.
-func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, quantity int, identifiers []string) error {
+func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, quantity int, identifiers []string, byID int64) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -1452,6 +1422,7 @@ func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, 
 	if q < 1 || q > st.picked || (len(identifiers) > 0 && !st.numbered) {
 		return ErrInvalidQuantity
 	}
+	var undone []string
 	if st.numbered {
 		delivered, err := markedItems(ctx, tx, id, "delivered_at", "")
 		if err != nil {
@@ -1464,6 +1435,7 @@ func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, 
 		if _, err := tx.Exec(ctx, `UPDATE distribution_unit_identifiers SET delivered_at = NULL WHERE unit_id = $1 AND identifier = ANY($2)`, id, taken); err != nil {
 			return err
 		}
+		undone = taken
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE distribution_units SET picked_up_quantity = picked_up_quantity - $2,
@@ -1472,6 +1444,9 @@ func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, 
 			picked_up_by_id = CASE WHEN picked_up_quantity - $2 = 0 THEN NULL ELSE picked_up_by_id END
 		WHERE id = $1
 	`, id, q); err != nil {
+		return err
+	}
+	if err := logDelivery(ctx, tx, id, -q, undone, byID, nil); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -1484,7 +1459,7 @@ func (r *Repository) ClearPickup(ctx context.Context, distributionID, id int64, 
 // the items that are paid, so a paid one can't be returned (ErrBelowPaid); in
 // one without, the row can't end up smaller than what is paid. More than was
 // handed out is ErrInvalidQuantity.
-func (r *Repository) ReturnUnits(ctx context.Context, distributionID, id int64, quantity int, identifiers []string) error {
+func (r *Repository) ReturnUnits(ctx context.Context, distributionID, id int64, quantity int, identifiers []string, byID int64) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -1540,6 +1515,10 @@ func (r *Repository) ReturnUnits(ctx context.Context, distributionID, id int64, 
 		if q > st.quantity-st.paid {
 			return ErrBelowPaid
 		}
+	}
+	// Before the row gets smaller, or goes.
+	if err := logDelivery(ctx, tx, id, -q, taken, byID, nil); err != nil {
+		return err
 	}
 	if len(taken) > 0 {
 		if _, err := tx.Exec(ctx, `DELETE FROM distribution_unit_identifiers WHERE unit_id = $1 AND identifier = ANY($2)`, id, taken); err != nil {

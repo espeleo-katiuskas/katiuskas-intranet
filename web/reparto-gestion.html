@@ -34,7 +34,7 @@
 
       <nav class="section-index" aria-label="Secciones de la página">
         <a href="#section-orders">Pedidos</a>
-        <a href="#section-payments" id="index-payments" data-roles="admin,board" hidden>Pagos</a>
+        <a href="#section-events">Eventos</a>
         <a href="#section-numbers" id="index-numbers" hidden>Números</a>
       </nav>
 
@@ -161,15 +161,24 @@
 
       </section>
 
-      <section id="section-payments" data-roles="admin,board" hidden>
+      <section id="section-events">
         <div class="section-header">
           <div>
-            <h2>Pagos</h2>
-            <p class="subtitle">Lo que se ha ido cobrando en este reparto, con lo cobrado hasta ese momento.</p>
+            <h2>Eventos</h2>
+            <p class="subtitle">Cuándo se ha pedido, pagado y entregado cada cosa.</p>
           </div>
         </div>
         <div class="panel">
           <div class="field-grid">
+            <div class="field">
+              <label for="filter-kind">Mostrar</label>
+              <select id="filter-kind">
+                <option value="">Todo</option>
+                <option value="order">Solo pedidos</option>
+                <option value="payment" data-roles="admin,board">Solo pagos</option>
+                <option value="delivery">Solo entregas</option>
+              </select>
+            </div>
             <div class="field">
               <label for="filter-from">Desde</label>
               <input id="filter-from" type="date">
@@ -182,14 +191,14 @@
         </div>
 
         <div class="table-wrap">
-          <table>
+          <table class="stack-on-phone">
             <thead>
               <tr>
-                <th class="nowrap">Fecha</th><th>Apuntado por</th><th>Qué</th><th>Pagado por</th>
-                <th class="nowrap">Importe</th><th class="nowrap">Acumulado</th>
+                <th class="nowrap">Fecha</th><th>Evento</th><th>Socio</th><th>Qué</th><th>Apuntado por</th>
+                <th class="nowrap" data-roles="admin,board">Importe</th><th class="nowrap" data-roles="admin,board">Acumulado</th>
               </tr>
             </thead>
-            <tbody id="payments-list"><tr><td colspan="6">Cargando…</td></tr></tbody>
+            <tbody id="events-list"><tr><td colspan="7">Cargando…</td></tr></tbody>
           </table>
         </div>
         <p><button id="load-more" type="button" class="btn btn-secondary btn-small" hidden>Ver más</button></p>

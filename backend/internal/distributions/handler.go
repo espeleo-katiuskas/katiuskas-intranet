@@ -47,7 +47,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/distributions/{id}", h.authenticator.Protect(h.update, "admin", "board"))
 	mux.Handle("DELETE /api/v1/distributions/{id}", h.authenticator.Protect(h.delete, "admin"))
 
-	mux.Handle("GET /api/v1/distributions/{id}/payments", h.authenticator.Protect(h.listPayments, "admin", "board"))
+	mux.Handle("GET /api/v1/distributions/{id}/events", h.authenticator.Protect(h.listEvents, "admin", "board", "material"))
 	mux.Handle("GET /api/v1/distributions/{id}/people", h.authenticator.Protect(h.people))
 	mux.Handle("GET /api/v1/distributions/{id}/units", h.authenticator.Protect(h.listUnits))
 	mux.Handle("POST /api/v1/distributions/{id}/units", h.authenticator.Protect(h.registerUnit))
@@ -902,7 +902,7 @@ func (h *Handler) clearPickup(w http.ResponseWriter, r *http.Request) {
 	if list := r.URL.Query().Get("identifiers"); list != "" {
 		identifiers = strings.Split(list, ",")
 	}
-	if err := h.service.ClearPickup(r.Context(), d.ID, unit.ID, quantity, identifiers); err != nil {
+	if err := h.service.ClearPickup(r.Context(), d.ID, unit.ID, quantity, identifiers, actorID(r)); err != nil {
 		writeError(w, err, "could not undo the collection")
 		return
 	}
@@ -926,7 +926,7 @@ func (h *Handler) returnUnits(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
-	if err := h.service.ReturnUnits(r.Context(), d.ID, unit.ID, body.Quantity, body.Identifiers); err != nil {
+	if err := h.service.ReturnUnits(r.Context(), d.ID, unit.ID, body.Quantity, body.Identifiers, actorID(r)); err != nil {
 		writeError(w, err, "could not return the units")
 		return
 	}
@@ -935,11 +935,10 @@ func (h *Handler) returnUnits(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusNoContent, nil)
 }
 
-// listPayments is the list of payments of one distribution, newest first, with
-// what it had collected after each one; admin and board only, as it says who paid
-// what. from/to (YYYY-MM-DD, inclusive) and limit/offset (default 50, at most
-// 100) narrow and page it.
-func (h *Handler) listPayments(w http.ResponseWriter, r *http.Request) {
+// listEvents is the history of one distribution: what was asked for, paid and handed out, newest
+// first; ?kind= keeps one of the three. Admin, board and material; payments, which say what money
+// was collected, only for admin and board.
+func (h *Handler) listEvents(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(w, r, "id")
 	if !ok {
 		return
@@ -947,8 +946,37 @@ func (h *Handler) listPayments(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.accessible(w, r, id); !ok {
 		return
 	}
+	current, _ := auth.UserFromContext(r.Context())
+	filter := EventFilter{DistributionID: id, Kind: EventKind(r.URL.Query().Get("kind")), WithoutPayments: !isStaff(current)}
+	if filter.Kind != "" && !filter.Kind.Valid() {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_kind", "kind must be order, payment or delivery")
+		return
+	}
+	if filter.Limit, filter.Offset, filter.From, filter.To, ok = parsePage(w, r); !ok {
+		return
+	}
+	list, err := h.service.ListEvents(r.Context(), filter)
+	if err != nil {
+		writeError(w, err, "could not list the events")
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, list)
+}
+
+// actorID is who is making the request.
+func actorID(r *http.Request) int64 {
+	current, _ := auth.UserFromContext(r.Context())
+	return current.ID
+}
+
+// parsePage reads limit (default 50, at most 100), offset and the from/to days (YYYY-MM-DD,
+// inclusive) of a list; ok is false when it has already answered with the error.
+func parsePage(w http.ResponseWriter, r *http.Request) (limit, offset int, from, to *time.Time, ok bool) {
 	q := r.URL.Query()
-	filter := PaymentFilter{DistributionID: &id}
+	var filter struct {
+		Limit, Offset int
+		From, To      *time.Time
+	}
 	filter.Limit, _ = strconv.Atoi(q.Get("limit"))
 	filter.Offset, _ = strconv.Atoi(q.Get("offset"))
 	if filter.Limit <= 0 || filter.Limit > 100 {
@@ -976,12 +1004,7 @@ func (h *Handler) listPayments(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date_range", "to must not be before from")
 		return
 	}
-	list, err := h.service.ListPayments(r.Context(), filter)
-	if err != nil {
-		writeError(w, err, "could not list the payments")
-		return
-	}
-	httpapi.WriteJSON(w, http.StatusOK, list)
+	return filter.Limit, filter.Offset, filter.From, filter.To, true
 }
 
 func (h *Handler) markPaid(w http.ResponseWriter, r *http.Request) {

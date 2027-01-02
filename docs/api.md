@@ -1382,11 +1382,6 @@ changes it.
   - returns: 204
   - errors: 400 `invalid_quantity`, `invalid_identifiers`; 409 `not_deliverable`,
     `quantity_below_paid`
-- **GET** `/distributions/{id}/payments` — *Admin or board*. List of the distribution's payments,
-  with the running total.
-  - query: `from`, `to`, `limit`, `offset`
-  - returns: 200 `[DistributionPayment]`
-  - errors: 400 `invalid_date`, `invalid_date_range`
 - **POST** `/distributions/{id}/payments` — *Admin or board*. Marks payments, in a batch and all or
   nothing, and records them in Accounting.
   - body: `account_id`, `unit_ids`, `payments`
@@ -2027,25 +2022,26 @@ Nested fields:
 | `pickup_recorded_by_login` | text |
 | `picked_up_by_login` | text |
 
-### `DistributionPayment`
+### `DistributionEvent`
 
 | Field | Type |
 |---|---|
-| `id` | integer |
-| `distribution_id` | integer |
-| `distribution_name` | text |
-| `unit_id` | integer |
-| `transaction_id` | integer |
+| `kind` | text |
 | `occurred_at` | datetime |
+| `unit_id` | integer |
+| `beneficiary_login` | text |
+| `beneficiary_name` | text |
 | `recorded_by_login` | text |
 | `recorded_by_name` | text |
-| `paid_by_login` | text |
-| `paid_by_name` | text |
 | `description` | text |
 | `quantity` | integer |
-| `amount` | number |
 | `identifiers` | [text] |
+| `choices` | object |
+| `amount` | number |
 | `total_after` | number |
+| `transaction_id` | integer |
+| `picked_up_by_login` | text |
+| `picked_up_by_name` | text |
 
 ### `DistributionOrder`
 

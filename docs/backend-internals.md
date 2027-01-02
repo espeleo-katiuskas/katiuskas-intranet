@@ -771,10 +771,18 @@ payments).
 - What is taken off is a negative entry.
 - `unit_id` is null if its order is gone since. An order with something paid can't be deleted
   (`ErrUnitPaid`, 409 `unit_paid`): the payment is taken off first.
-- `GET /distributions/{id}/payments` (admin/board, one distribution at a time) serves the list
-  newest first with `total_after`, a window `SUM` per distribution over its whole history so it
-  doesn't restart at a filter or page edge — the same idea as the accounting ledger's
-  `balance_after`.
+- `GET /distributions/{id}/events` (below) serves them with `total_after`, a window `SUM` over the
+  distribution's whole history so it doesn't restart at a filter or page edge — the same idea as
+  the accounting ledger's `balance_after`.
+
+#### Deliveries and the history
+
+Every delivery is written into `distribution_deliveries` (migration `00092`) by `logDelivery`, in
+the same transaction as `Deliver`; `ClearPickup` and `ReturnUnits` write a negative entry, with
+nobody who got it. `GET /distributions/{id}/events` (admin, board, material) puts together, newest
+first, those entries, the payments (left out for material) and the orders, which have no log: an
+order event is a row of units somebody entered, as it is now, at its `registered_at`. A deleted
+order is no longer there, and a returned unit is no longer counted in its order's quantity.
 
 ### Payments are recorded in accounting
 

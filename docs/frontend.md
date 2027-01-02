@@ -2071,7 +2071,7 @@ precisely because these two pages need them too now.
 
 `/repartos`, `/reparto?id=…` and `/reparto-gestion?id=…` are the interface for **Distributions**
 above. The scripts are `distributions.js`, `distribution.js` and `distribution-manage.js`, with its
-sections `distribution-orders.js`, `distribution-payments.js` and `distribution-numbers.js`, sharing
+sections `distribution-orders.js`, `distribution-events.js` and `distribution-numbers.js`, sharing
 `js/distribution-common.js`.
 
 What the code and the API call a unit is a "pedido" to the people reading these pages, and an extra
@@ -2175,7 +2175,9 @@ Under the buttons, a row of links (`.section-index`) to its sections, which are 
 three pages:
 
 - **Pedidos**.
-- **Pagos** (admin/board, and only when something has a price).
+- **Eventos**: when each thing was asked for, paid and handed out (`GET /distributions/{id}/events`,
+  `distribution-events.js`), with "Mostrar" (everything, only orders, payments or deliveries),
+  "Desde" and "Hasta", and "Ver más". Payments, "Importe" and "Acumulado" are for admin and board.
 - **Números** (only when some article has its numbers described; its link in the index says
   "Números").
 
@@ -2192,8 +2194,7 @@ Details of the sections:
 
 Every control restricted by `data-roles` is *removed* from the page for anybody else. So each script
 reaches those through a null-safe lookup (a bare `getElementById(...).addEventListener` on one of
-them would throw before the rest of the page ran), and the payments section is only started for
-admin/board.
+them would throw before the rest of the page ran).
 
 ### How the sections are wired
 
@@ -2201,7 +2202,7 @@ The page reads the distribution once and gives it to the sections, each of which
 `init…` function that returns `reload`.
 
 - Changing the state or editing re-reads them all (`distributionChanged`).
-- What is done in the orders (paying, handing out, numbering) reloads the payments and the numbers
+- What is done in the orders (paying, handing out, numbering) reloads the events and the numbers
   (`onOrdersChanged`).
 - The orders section also tells the page when it read a fresher distribution (what is left of each
   article changes with the orders), so the header is drawn again.
@@ -2521,11 +2522,11 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - **From the pages that show an income.** They only know the transaction, not an account, so they
   link to `/cuenta?transaction=<id>` (`transactionPageLink`, `transactionAnchor` in
   `account-tree.js`): without an `id` the page reads `GET /transactions/{id}`, takes the first
-  entry's account and replaces the address with `transactionLink` of it. It is a link on the
-  date of the payment in `/cuotas` (the due and each license), on "Pagada" in the license dialog,
-  on the date of each payment in the "Pagos" of a distribution, on the type ("Venta", "Alquiler") of
-  a material movement (in `/material` and in `/socio`), and a "Transacción" button on the due
-  and the license of the history on `/socio`. Only admin, board and money open the accounting, so
+  entry's account and replaces the address with `transactionLink` of it. It is a link on the date of
+  the payment in `/cuotas` (the due and each license), on "Pagada" in the license dialog, on the
+  date of each payment in the "Eventos" of a distribution, on the type ("Venta", "Alquiler") of a
+  material movement (in `/material` and in `/socio`), and a "Transacción" button on the due and the
+  license of the history on `/socio`. Only admin, board and money open the accounting, so
   `/material`, which others see, shows it only to them.
 - The same `revealTransaction` runs after saving. A **new** transaction is revealed (the list
   starts again from the top, and the row is centered and open wherever its date puts it; a search
