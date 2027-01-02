@@ -10,6 +10,7 @@ import {
   formatDate,
   normalizeForSearch,
   showError,
+  showFeedback,
 } from './api.js';
 import { transactionAnchor } from './account-tree.js';
 import { openDueDialog } from './due-dialog.js';
@@ -69,7 +70,11 @@ function licensePayment(l) {
 function personButtons(p) {
   const login = escapeHtml(p.login);
   return `<div>
-    ${p.due === 'paid' ? '' : `<button type="button" class="btn btn-secondary btn-small" data-due="${login}">Cuota</button>`}
+    ${
+      p.due === 'paid'
+        ? `<button type="button" class="btn btn-secondary btn-small" data-remove-due="${login}">Quitar cuota</button>`
+        : `<button type="button" class="btn btn-secondary btn-small" data-due="${login}">Cuota</button>`
+    }
     <button type="button" class="btn btn-secondary btn-small" data-add-license="${login}">+ Licencia</button>
   </div>`;
 }
@@ -164,6 +169,7 @@ function merge(dues, list) {
   for (const d of dues.paid.filter((x) => members.has(x.user_login))) {
     Object.assign(get(d.user_login), {
       due: 'paid',
+      dueId: d.id,
       paidAt: d.paid_at,
       free: !d.transaction_id,
       transactionId: d.transaction_id,
@@ -210,7 +216,37 @@ async function loadYears() {
   yearSelect.value = String(now);
 }
 
+// Takes back a due that was recorded by mistake. Its transaction stays in the accounting, like that
+// of a license whose payment is taken back, and so does a license of the year.
+async function removeDue(login) {
+  const p = people.find((x) => x.login === login);
+  const year = Number(yearSelect.value);
+  const warnings = [];
+  if (p.transactionId) {
+    warnings.push(
+      'La transacción de su cobro se queda en Contabilidad: bórrala allí si no se cobró.',
+    );
+  }
+  if (p.licenses.some((l) => l.club_processed)) {
+    warnings.push('La licencia que tiene de ese año no se quita.');
+  }
+  const question = `¿Quitar la cuota de ${year} de ${personName(login)}?`;
+  if (!confirm([question, ...warnings].join('\n\n'))) return;
+  try {
+    await apiFetch(`/dues/${p.dueId}`, { method: 'DELETE' });
+    showFeedback(`Cuota de ${year} quitada.`);
+    await load();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
 body.addEventListener('click', (event) => {
+  const removeButton = event.target.closest('button[data-remove-due]');
+  if (removeButton) {
+    removeDue(removeButton.dataset.removeDue);
+    return;
+  }
   const dueButton = event.target.closest('button[data-due]');
   const addButton = event.target.closest('button[data-add-license]');
   if (dueButton || addButton) {

@@ -2851,12 +2851,14 @@ it — see [Accounting](backend-internals.md#accounting)).
   whatever is chosen or searched. (`GET /licenses` also takes `pending`, which this page does not
   use any more.)
 - For an admin everything is done from the row (board only reads). The row of each person has first
-  the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
-  of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of
-  the year tell it which ones can be extended). Then, one for each license, comes its button:
-  "Gestionar", which opens the dialog of the license below. After any dialog the list is read again.
-  Somebody who was not a member in the year has no row, so a first due or license for them is
-  registered from their page (`/socio`) or from the transaction in `/cuenta`.
+  the buttons that are about the person: "Cuota", which opens the dialog of the due, or, when it is
+  already recorded, "Quitar cuota" (`DELETE /dues/{id}`, asking first; the transaction of its
+  payment stays in the accounting, and so does a license of the year), and "+ Licencia", which opens
+  the one that adds a license (the person's licenses of the year tell it which ones can be
+  extended). Then, one for each license, comes its button: "Gestionar", which opens the dialog of
+  the license below. After any dialog the list is read again. Somebody who was not a member in the
+  year has no row, so a first due or license for them is registered from their page (`/socio`) or
+  from the transaction in `/cuenta`.
 - Admin also has "Cuota anual por edad" (`due-fees.js`): the bands of ages with what the due
   costs in each (`/due-fees`), edited one by one in a dialog ("+ Franja", "Editar", "Borrar"). The
   age is the one the person turns in the year of the due, and an amount changes what is asked
