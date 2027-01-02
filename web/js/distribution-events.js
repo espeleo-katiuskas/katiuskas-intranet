@@ -7,12 +7,12 @@ import {
   showNotFound,
 } from './api.js';
 import { transactionAnchor } from './account-tree.js';
-import { compactNumbers, formatDateTime } from './distribution-common.js';
+import { compactNumbers, formatDateTime, nothingToAsk } from './distribution-common.js';
 
 // The history of one distribution, newest first: what was asked for, paid and handed out. It is a
 // section of /reparto-gestion; what is returned has `reload()`. The payments, with their amounts,
 // are only for admin and board.
-export async function initEvents({ base, canSeeMoney, canOpenPeople }) {
+export async function initEvents({ base, distribution, canSeeMoney, canOpenPeople }) {
   const PAGE_SIZE = 50;
   const list = document.getElementById('events-list');
   const moreButton = document.getElementById('load-more');
@@ -24,6 +24,18 @@ export async function initEvents({ base, canSeeMoney, canOpenPeople }) {
   let offset = 0;
   // Only the answer to the last thing asked is drawn: the filters can change faster than it comes.
   let asked = 0;
+
+  // "Mostrar" only offers what the distribution can have: no orders when there is nothing for the
+  // members to ask, and no payments when everything is free. The options are taken out, not hidden:
+  // not every phone hides an <option>.
+  const kindOptions = [...kindFilter.options];
+  function offer(d) {
+    const priced = d.price > 0 || (d.extra_price ?? 0) > 0 || d.articles.some((a) => a.price > 0);
+    const impossible = { order: nothingToAsk(d), payment: !priced };
+    const chosen = kindFilter.value;
+    kindFilter.replaceChildren(...kindOptions.filter((option) => !impossible[option.value]));
+    kindFilter.value = impossible[chosen] ? '' : chosen;
+  }
 
   // "−5,00 €" for what was taken off, "5,00 €" for what was paid.
   function signedCurrency(amount) {
@@ -112,6 +124,13 @@ export async function initEvents({ base, canSeeMoney, canOpenPeople }) {
   }
   moreButton.addEventListener('click', () => load({ more: true }));
 
+  offer(distribution);
   await load();
-  return { reload: () => load() };
+  // With the distribution when it has changed, without it when only its events have.
+  return {
+    reload: (changed) => {
+      if (changed) offer(changed);
+      return load();
+    },
+  };
 }

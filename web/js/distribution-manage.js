@@ -287,7 +287,7 @@ const loading = [
   }).then((orders) => sections.push(orders)),
 ];
 loading.push(
-  initEvents({ base, canSeeMoney: canMarkPaid, canOpenPeople }).then((section) => {
+  initEvents({ base, distribution, canSeeMoney: canMarkPaid, canOpenPeople }).then((section) => {
     events = section;
     sections.push(section);
   }),

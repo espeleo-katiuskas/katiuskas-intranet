@@ -2177,7 +2177,9 @@ three pages:
 - **Pedidos**.
 - **Eventos**: when each thing was asked for, paid and handed out (`GET /distributions/{id}/events`,
   `distribution-events.js`), with "Mostrar" (everything, only orders, payments or deliveries),
-  "Desde" and "Hasta", and "Ver más". Payments, "Importe" and "Acumulado" are for admin and board.
+  "Desde" and "Hasta", and "Ver más". "Mostrar" leaves out orders when there is nothing to ask (for
+  all members, with no extras and no options) and payments when everything is free. Payments,
+  "Importe" and "Acumulado" are for admin and board.
 - **Números** (only when some article has its numbers described; its link in the index says
   "Números").
 
