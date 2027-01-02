@@ -2510,8 +2510,8 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
 #### "Cuotas y licencias" in a new transaction
 
 - For an admin, "+ Nueva transacciÃ³n" on an `asset` account has this section (`account-fees.js`),
-  between the lines and "Ficheros", instead of the one that adds cuotas and licencias to the
-  transaction one by one (which the other accounts and "Editar" still have).
+  between the lines and "Ficheros". It is the only way to record cuotas and licencias with a new
+  transaction: on other accounts the dialog offers nothing about them.
 - Each person added gets a card: "Cuota" with the amount of their age, already ticked if the due of
   the year is not recorded, and a select with the licenses they can pay (one entered and not paid,
   chosen already, or a new one of a type the club processes, with its price; the rules are those of
@@ -2627,22 +2627,22 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
   getters: `toISOString()` would be UTC's date, already tomorrow's for part of the evening east of
   it).
 
-#### Dues and licenses sections
+#### Dues and licenses sections of "Editar"
 
-- Both dialogs also carry, for a real admin only (`data-roles="admin"`; POST dues/licenses is
+- The edit dialog also carries, for a real admin only (`data-roles="admin"`; POST dues/licenses is
   admin-only), a "Cuotas anuales a registrar" and a "Licencias nuevas a registrar" section
-  (`setupDuesAndLicensesSection`, prefix `nt`/`et`).
+  (`setupDuesAndLicensesSection`, prefix `et`).
 - Each section is a list of pending chips sent as `POST /users/{login}/dues`/`licenses` once the
   transaction itself is saved.
 - The licenses section can also **assign a license already asked for** to the payment: a list of
-  the licenses that are not paid yet (`GET /licenses?pending=payment`, read each time a dialog
+  the licenses that are not paid yet (`GET /licenses?pending=payment`, read each time the dialog
   opens) and "+ Asignar licencia pendiente de pago", which adds a chip. Those are tied to the
   transaction when it is saved with `PUT /licenses/{id}/payment` (`transaction_id`), before any
   new license is created, instead of creating one. It follows the same qualifying rule as adding a
   license and is hidden when no license is waiting for payment.
 - Each section is hidden (`hidden`) until it could actually succeed: `sectionsFor` shows dues if
   this account or any account picked on a line has `allows_dues`, licenses if any has
-  `allows_licenses`. This is re-evaluated whenever a line's picker changes and whenever a dialog
+  `allows_licenses`. This is re-evaluated whenever a line's picker changes and whenever the dialog
   opens.
 - A section that gets hidden also drops its pending chips: otherwise one added while a qualifying
   account was selected would still be sent, and only rejected by the API after the transaction was
@@ -2652,7 +2652,7 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
 
 ##### What earlier saves registered
 
-- Separately from that, the edit dialog lists what earlier saves already registered against the
+- Separately from that, it lists what earlier saves already registered against the
   transaction, read-only (no Ã—: nothing removes a due). It reads them from the `dues`/`licenses`
   its own `GET /transactions/{id}` already returns (`setExisting`).
 - A section stays visible for as long as it has something to list even when no account qualifies
@@ -2667,8 +2667,7 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's â†‘ â†
   (`suggestedYear`).
 - The inputs keep following the date until the person types in one, which is then left alone until
   the dialog is next opened (`editedYearInputs`, cleared by `reset`/`syncYears`).
-- Adding a chip puts that input back on the suggestion, and the edit dialog does the same from its
-  own date.
+- Adding a chip puts that input back on the suggestion, from the transaction's date.
 
 #### The "otra cuenta" picker
 

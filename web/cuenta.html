@@ -79,42 +79,7 @@
               <input id="nt-files-input" type="file" multiple>
               <p class="hint">Hasta 10 MB cada uno. Se adjuntan al guardar la transacción.</p>
             </div>
-            <div class="field span-2" data-roles="admin" id="nt-flags-hint">
-              <p class="hint">Para registrar cuotas anuales o licencias con esta transacción, usa una cuenta marcada para ello: se marca al editar la cuenta, en Contabilidad.</p>
-            </div>
-            <div class="field span-2" data-roles="admin" id="nt-dues-field" hidden>
-              <label>Cuotas anuales a registrar en esta transacción</label>
-              <div id="nt-dues-chips"></div>
-              <div class="role-add-row">
-                <input type="text" id="nt-due-user" list="nt-due-user-options" autocomplete="off" placeholder="Socio…">
-                <datalist id="nt-due-user-options"></datalist>
-                <input type="number" id="nt-due-year" step="1" placeholder="Año" style="width:5.5em">
-                <button type="button" class="btn btn-secondary btn-small" id="nt-add-due">+ Añadir cuota</button>
-              </div>
-            </div>
-            <div class="field span-2" data-roles="admin" id="nt-licenses-field" hidden>
-              <label>Licencias que paga esta transacción</label>
-              <div id="nt-licenses-chips"></div>
-              <div class="role-add-row" id="nt-assign-license-row" hidden>
-                <select id="nt-assign-license"></select>
-                <button type="button" class="btn btn-secondary btn-small" id="nt-assign-license-button">+ Asignar licencia pendiente de pago</button>
-              </div>
-              <div class="role-add-row">
-                <input type="text" id="nt-license-user" list="nt-license-user-options" autocomplete="off" placeholder="Socio…">
-                <datalist id="nt-license-user-options"></datalist>
-                <select id="nt-license-type"></select>
-                <input type="text" id="nt-license-other-detail" placeholder="¿Cuál?" hidden>
-                <input type="number" id="nt-license-year" step="1" placeholder="Año" style="width:5.5em">
-                <button type="button" class="btn btn-secondary btn-small" id="nt-add-license">+ Añadir licencia</button>
-              </div>
-            </div>
           </div>
-          <p class="hint" data-roles="admin" id="nt-dates-hint" hidden>
-            La fecha de la transacción se usa como fecha de obtención de cada licencia nueva,
-            y como fecha de alta para cualquier socio sin alta previa cuya cuota se registre aquí.
-            El año de cada cuota y licencia se propone a partir de esa fecha (el siguiente, si es
-            diciembre), pero puedes cambiarlo.
-          </p>
           <div class="panel-actions">
             <button type="submit" class="btn btn-primary">Crear transacción</button>
             <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>

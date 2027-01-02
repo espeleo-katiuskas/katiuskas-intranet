@@ -74,8 +74,8 @@ let editingTransactionId = null; // which transaction #edit-transaction-dialog's
 // userEntries is the people directory, loaded for everyone: it turns the
 // logins in a transaction's detail (the cuotas and licencias it paid
 // for) into names, and, for a real admin only, feeds the socio pickers
-// of both dialogs' "cuotas anuales"/"licencias nuevas" sections — see
-// setupDuesAndLicensesSection. allLicenseTypes backs the license-type
+// of "Cuotas y licencias" (new transaction) and of the cuota and
+// licencia sections of the edit dialog — see setupDuesAndLicensesSection. allLicenseTypes backs the license-type
 // picker, so it too is only loaded for a real admin (POST dues/licenses
 // is admin-only, so there's nothing for anyone else to pick).
 let userEntries = [];
@@ -102,12 +102,7 @@ async function loadCatalogs() {
         label: labelOf(person),
       }));
     if (isRealAdmin) {
-      for (const id of [
-        'nt-due-user-options',
-        'et-due-user-options',
-        'nt-license-user-options',
-        'et-license-user-options',
-      ]) {
+      for (const id of ['et-due-user-options', 'et-license-user-options']) {
         document.getElementById(id).innerHTML = renderPickerOptions(userEntries);
       }
       document.getElementById('nt-fees-options').innerHTML = renderPickerOptions(userEntries);
@@ -123,16 +118,14 @@ async function loadCatalogs() {
     const options = allLicenseTypes
       .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`)
       .join('');
-    document.getElementById('nt-license-type').innerHTML = options;
     document.getElementById('et-license-type').innerHTML = options;
   } catch {
     showError('No se pudo cargar el catálogo de licencias.');
   }
 }
 
-// Backs both dialogs' "cuotas anuales"/"licencias nuevas" sections
-// (prefix "nt" for the create dialog, "et" for the edit one — see
-// cuenta.html). Nothing added here is sent anywhere until the
+// Backs the "cuotas anuales"/"licencias" sections of the edit dialog (prefix "et", see
+// cuenta.html; a new transaction has "Cuotas y licencias", account-fees.js). Nothing added here is sent anywhere until the
 // transaction itself is actually saved: "+ Añadir cuota"/"+ Añadir
 // licencia" only appends to a pending, client-side-only list (rendered
 // as removable chips); submitPending walks that list afterward, one
@@ -410,9 +403,7 @@ function setupDuesAndLicensesSection(prefix) {
 
   // What an earlier save already registered against this transaction,
   // as read-only chips (no ×: there's no endpoint to remove a due, and
-  // removing a license isn't something this dialog offers) — only the
-  // edit dialog has the containers for them; the create dialog never
-  // has anything to show.
+  // removing a license isn't something this dialog offers).
   function setExisting({ dues, licenses }) {
     existing = { dues, licenses };
     if (duesExisting) {
@@ -494,7 +485,6 @@ function setupDuesAndLicensesSection(prefix) {
   return { reset, submitPending, setVisibility, setExisting, syncYears };
 }
 
-const newTransactionDuesLicenses = isRealAdmin ? setupDuesAndLicensesSection('nt') : null;
 const editTransactionDuesLicenses = isRealAdmin ? setupDuesAndLicensesSection('et') : null;
 
 // Backs both dialogs' "cantidad + otra cuenta" lines (prefix "nt"/"et", the
@@ -667,21 +657,16 @@ function sectionsFor(otherAccountIds) {
   };
 }
 
-// Re-evaluates one dialog's sections from the accounts its lines have
-// picked so far. A no-op for anyone who isn't a real admin, who never
-// gets the sections at all.
+// Re-evaluates what a dialog offers about cuotas and licencias: "Cuotas y licencias" in a new
+// transaction of an asset account; in the edit one, the sections that the accounts its lines have
+// picked so far allow. A no-op for anyone who isn't a real admin, who gets none of it.
 function refreshDuesLicensesSections(prefix) {
-  const section = prefix === 'nt' ? newTransactionDuesLicenses : editTransactionDuesLicenses;
-  if (!section) return;
-  // A new transaction of an asset account has "Cuotas y licencias" instead of these sections.
-  const replaced = prefix === 'nt' && isAssetAccount();
-  if (prefix === 'nt') fees.show(replaced);
-  section.setVisibility(
-    replaced
-      ? { dues: false, licenses: false }
-      : sectionsFor(transactionLines[prefix].selectedAccountIds()),
-  );
-  if (replaced) document.getElementById('nt-flags-hint').hidden = true;
+  if (prefix === 'nt') fees?.show(isAssetAccount());
+  else {
+    editTransactionDuesLicenses?.setVisibility(
+      sectionsFor(transactionLines.et.selectedAccountIds()),
+    );
+  }
 }
 
 // An account with child accounts has no entries of its own: its page lists those
@@ -1188,9 +1173,6 @@ document.getElementById('entries-table-body').addEventListener('keydown', async 
 const newTransactionDialog = document.getElementById('new-transaction-dialog');
 const newTransactionForm = document.getElementById('new-transaction-form');
 initModal(newTransactionDialog, newTransactionForm);
-if (newTransactionDuesLicenses) {
-  newTransactionDialog.addEventListener('close', () => newTransactionDuesLicenses.reset());
-}
 
 // Today in the viewer's own timezone, as the YYYY-MM-DD an <input
 // type="date"> wants — toISOString() would be UTC's date, which is
@@ -1203,7 +1185,6 @@ function todayAsInputValue() {
 
 document.getElementById('toggle-new-transaction').addEventListener('click', () => {
   document.getElementById('nt-date').value = todayAsInputValue();
-  newTransactionDuesLicenses?.syncYears();
   transactionLines.nt.setLines([]);
   document.getElementById('nt-files-input').value = '';
   fees?.reset();
@@ -1227,9 +1208,7 @@ document.addEventListener('keydown', (event) => {
 
 // The date, the description and the lines (see setupEntryLines) drive the
 // transaction itself — this account's entry plus one per line: see
-// entriesBody. Any pending dues/licenses (admin-only, see
-// setupDuesAndLicensesSection) are sent afterward, once the new
-// transaction's own id is known.
+// entriesBody. With people in "Cuotas y licencias", everything goes at once instead.
 newTransactionForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const dateValue = document.getElementById('nt-date').value;
@@ -1265,14 +1244,9 @@ newTransactionForm.addEventListener('submit', async (event) => {
         body: JSON.stringify(entriesBody(dateValue, description, lines)),
       });
     }
-    const pendingErrors = newTransactionDuesLicenses
-      ? await newTransactionDuesLicenses.submitPending(transaction.id, dateValue)
-      : [];
-    pendingErrors.push(
-      ...(await uploadTransactionFiles(
-        transaction.id,
-        document.getElementById('nt-files-input').files,
-      )),
+    const pendingErrors = await uploadTransactionFiles(
+      transaction.id,
+      document.getElementById('nt-files-input').files,
     );
     // Closed first: see the same note in the edit handler above.
     newTransactionDialog.close();
