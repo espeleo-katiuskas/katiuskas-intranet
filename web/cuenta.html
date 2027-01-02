@@ -52,8 +52,12 @@
             </div>
             <div class="field span-2" data-roles="admin" id="nt-fees" hidden>
               <label for="nt-fees-search">Cuotas y licencias</label>
+              <div id="nt-fees-recorded" hidden>
+                <p class="hint">Ya apuntadas en esta transacción (su dinero está en las líneas de arriba):</p>
+                <ul id="nt-fees-recorded-list" class="hint"></ul>
+              </div>
               <div id="nt-fees-people"></div>
-              <div class="fee-add">
+              <div class="fee-add" id="nt-fees-add">
                 <input type="text" id="nt-fees-search" list="nt-fees-options" autocomplete="off" placeholder="Añadir un socio…">
                 <datalist id="nt-fees-options"></datalist>
                 <span class="fee-year">
@@ -108,44 +112,39 @@
               <div id="et-lines" class="entry-lines"></div>
               <p class="hint">Positiva si entra en esta cuenta, negativa si sale. Al rellenar una línea aparece otra: esta cuenta recibe la suma de todas las cantidades, y cada otra cuenta, la opuesta de la suya.</p>
             </div>
+            <div class="field span-2" data-roles="admin" id="et-fees" hidden>
+              <label for="et-fees-search">Cuotas y licencias</label>
+              <div id="et-fees-recorded" hidden>
+                <p class="hint">Ya apuntadas en esta transacción (su dinero está en las líneas de arriba):</p>
+                <ul id="et-fees-recorded-list" class="hint"></ul>
+              </div>
+              <div id="et-fees-people"></div>
+              <div class="fee-add" id="et-fees-add">
+                <input type="text" id="et-fees-search" list="et-fees-options" autocomplete="off" placeholder="Añadir un socio…">
+                <datalist id="et-fees-options"></datalist>
+                <span class="fee-year">
+                  <label for="et-fees-year">Año</label>
+                  <input type="number" id="et-fees-year" step="1">
+                </span>
+              </div>
+              <div class="field-grid">
+                <div class="field" id="et-fees-dues-account-field" hidden>
+                  <label for="et-fees-dues-account">Cuenta de las cuotas</label>
+                  <select id="et-fees-dues-account"></select>
+                </div>
+                <div class="field" id="et-fees-license-account-field" hidden>
+                  <label for="et-fees-license-account">Cuenta de las licencias</label>
+                  <select id="et-fees-license-account"></select>
+                </div>
+              </div>
+              <ul id="et-fees-summary" class="hint"></ul>
+              <p class="hint" id="et-fees-warning" hidden></p>
+            </div>
             <div class="field span-2">
               <label for="et-files-input">Ficheros <span class="optional">(tickets, facturas…)</span></label>
               <ul id="et-files-list" class="entry-detail-list"></ul>
               <input id="et-files-input" type="file" multiple>
               <p class="hint">«Quitar» borra el fichero en el acto. Los que elijas aquí, hasta 10 MB cada uno, se adjuntan al guardar.</p>
-            </div>
-            <div class="field span-2" data-roles="admin" id="et-flags-hint">
-              <p class="hint">Para registrar cuotas anuales o licencias con esta transacción, usa una cuenta marcada para ello: se marca al editar la cuenta, en Contabilidad.</p>
-            </div>
-            <div class="field span-2" data-roles="admin" id="et-dues-field" hidden>
-              <label>Cuotas anuales de esta transacción</label>
-              <div id="et-dues-existing"></div>
-              <p class="hint" id="et-dues-hint">Las ya registradas aparecen arriba y no se pueden quitar desde este diálogo; aquí solo se añaden cuotas nuevas.</p>
-              <div id="et-dues-chips"></div>
-              <div class="role-add-row">
-                <input type="text" id="et-due-user" list="et-due-user-options" autocomplete="off" placeholder="Socio…">
-                <datalist id="et-due-user-options"></datalist>
-                <input type="number" id="et-due-year" step="1" placeholder="Año" style="width:5.5em">
-                <button type="button" class="btn btn-secondary btn-small" id="et-add-due">+ Añadir cuota</button>
-              </div>
-            </div>
-            <div class="field span-2" data-roles="admin" id="et-licenses-field" hidden>
-              <label>Licencias de esta transacción</label>
-              <div id="et-licenses-existing"></div>
-              <p class="hint" id="et-licenses-hint">Las ya registradas aparecen arriba y no se pueden quitar desde este diálogo; aquí solo se añaden licencias, nuevas o ya pedidas y pendientes de pago.</p>
-              <div id="et-licenses-chips"></div>
-              <div class="role-add-row" id="et-assign-license-row" hidden>
-                <select id="et-assign-license"></select>
-                <button type="button" class="btn btn-secondary btn-small" id="et-assign-license-button">+ Asignar licencia pendiente de pago</button>
-              </div>
-              <div class="role-add-row">
-                <input type="text" id="et-license-user" list="et-license-user-options" autocomplete="off" placeholder="Socio…">
-                <datalist id="et-license-user-options"></datalist>
-                <select id="et-license-type"></select>
-                <input type="text" id="et-license-other-detail" placeholder="¿Cuál?" hidden>
-                <input type="number" id="et-license-year" step="1" placeholder="Año" style="width:5.5em">
-                <button type="button" class="btn btn-secondary btn-small" id="et-add-license">+ Añadir licencia</button>
-              </div>
             </div>
           </div>
           <div class="panel-actions">

@@ -919,7 +919,9 @@ paths:
         those of the year. `lines` are anything else in the same transaction, each with what
         account_id receives from that account (negative if it pays, as a discount on the dues).
         Nothing is recorded if anything is refused; the error message starts with the login of the
-        person it is about. transaction_id is null when nothing costs anything.
+        person it is about. transaction_id is null when nothing costs anything. With a
+        transaction_id the request edits that transaction: lines replace its entries, the people are
+        added to it, and what it already paid for stays linked.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -930,7 +932,9 @@ paths:
               required: [account_id, description, people]
               properties:
                 account_id: { type: integer }
+                transaction_id: { type: integer, nullable: true, description: The transaction being edited. }
                 occurred_on: { type: string, format: date, nullable: true }
+                occurred_at: { type: string, format: date-time, nullable: true }
                 description: { type: string }
                 dues_income_account_id: { type: integer, nullable: true }
                 license_income_account_id: { type: integer, nullable: true }

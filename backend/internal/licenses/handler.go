@@ -762,6 +762,8 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 // collect records the dues and licenses of several people paid at once, in one transaction.
 func (h *Handler) collect(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		TransactionID          *int64  `json:"transaction_id"`
+		OccurredAt             *string `json:"occurred_at"`
 		AccountID              int64   `json:"account_id"`
 		OccurredOn             *string `json:"occurred_on"`
 		Description            string  `json:"description"`
@@ -785,7 +787,7 @@ func (h *Handler) collect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := CollectInput{
-		AccountID: body.AccountID, Description: strings.TrimSpace(body.Description),
+		TransactionID: body.TransactionID, AccountID: body.AccountID, Description: strings.TrimSpace(body.Description),
 		DuesIncomeAccountID: body.DuesIncomeAccountID, LicenseIncomeAccountID: body.LicenseIncomeAccountID,
 	}
 	if in.AccountID == 0 || in.Description == "" || len(body.People) == 0 {
@@ -799,6 +801,12 @@ func (h *Handler) collect(w http.ResponseWriter, r *http.Request) {
 	}
 	if occurredOn != nil {
 		in.OccurredOn = *occurredOn
+	}
+	if body.OccurredAt != nil {
+		if in.OccurredAt, err = time.Parse(time.RFC3339, *body.OccurredAt); err != nil {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_at must be RFC 3339")
+			return
+		}
 	}
 	var who []string
 	for _, p := range body.People {
@@ -831,7 +839,7 @@ func (h *Handler) collect(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_license_type", err.Error())
 	case errors.Is(err, ErrOtherDetailRequired):
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_other_detail", err.Error())
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoLicenseOfTheirs):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoLicenseOfTheirs), errors.Is(err, ErrNoSuchTransaction):
 		httpapi.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrNothingCollected):
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_amount", err.Error())

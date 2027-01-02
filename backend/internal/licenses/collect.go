@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,10 +19,17 @@ var (
 	// ErrNothingCollected means the other lines of a collection leave the asset account with
 	// nothing, or one of them is that same account or has no amount.
 	ErrNothingCollected = errors.New("the amounts of the transaction are not valid")
+	// ErrNoSuchTransaction means the transaction to be edited does not exist.
+	ErrNoSuchTransaction = errors.New("transaction not found")
 )
 
 // CollectInput is money received at once for the annual dues and licenses of several people.
 type CollectInput struct {
+	// TransactionID, when set, is a transaction being edited: Lines replace its entries, and the
+	// dues and licenses are added to it. Those it already has stay.
+	TransactionID *int64
+	// OccurredAt is the moment of the transaction; OccurredOn's start when zero.
+	OccurredAt time.Time
 	// AccountID is the asset account the money went into.
 	AccountID              int64
 	OccurredOn             time.Time
@@ -79,6 +87,23 @@ func (s *Service) Collect(ctx context.Context, in CollectInput) (*int64, error) 
 		in.OccurredOn = time.Now()
 	}
 
+	if in.OccurredAt.IsZero() {
+		in.OccurredAt = in.OccurredOn
+	}
+	if in.TransactionID != nil {
+		var found int64
+		err := tx.QueryRow(ctx, `SELECT id FROM transactions WHERE id = $1 FOR UPDATE`, *in.TransactionID).Scan(&found)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNoSuchTransaction
+		}
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM transaction_entries WHERE transaction_id = $1`, found); err != nil {
+			return nil, err
+		}
+	}
+
 	var transactions []int64
 	// Every due first: a license needs the due of its year.
 	for _, p := range in.People {
@@ -126,18 +151,20 @@ func (s *Service) Collect(ctx context.Context, in CollectInput) (*int64, error) 
 
 	var into int64
 	switch {
+	case in.TransactionID != nil:
+		into = *in.TransactionID
 	case len(transactions) > 0:
-		into = transactions[0]
-		for _, from := range transactions[1:] {
-			if err := licenses.repo.absorbTransaction(ctx, into, from); err != nil {
-				return nil, err
-			}
-		}
+		into, transactions = transactions[0], transactions[1:]
 	case len(in.Lines) == 0:
 		return nil, tx.Commit(ctx)
 	default:
 		if err := tx.QueryRow(ctx, `INSERT INTO transactions (description, occurred_at) VALUES ($1, $2) RETURNING id`,
-			in.Description, in.OccurredOn).Scan(&into); err != nil {
+			in.Description, in.OccurredAt).Scan(&into); err != nil {
+			return nil, err
+		}
+	}
+	for _, from := range transactions {
+		if err := licenses.repo.absorbTransaction(ctx, into, from); err != nil {
 			return nil, err
 		}
 	}
@@ -145,8 +172,15 @@ func (s *Service) Collect(ctx context.Context, in CollectInput) (*int64, error) 
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE transactions SET description = $2, occurred_at = $3 WHERE id = $1`,
-		into, in.Description, in.OccurredOn); err != nil {
+		into, in.Description, in.OccurredAt); err != nil {
 		return nil, err
+	}
+	var entries int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM transaction_entries WHERE transaction_id = $1`, into).Scan(&entries); err != nil {
+		return nil, err
+	}
+	if entries == 0 {
+		return nil, ErrNothingCollected
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -187,6 +221,8 @@ func (r *Repository) addLines(ctx context.Context, transactionID, assetID int64,
 		}
 		return err
 	}
+	// The asset account gets the sum at once: halfway it could be zero, which no entry can be.
+	var cents int64
 	for _, line := range lines {
 		if line.AccountID == assetID || line.Amount == 0 {
 			return ErrNothingCollected
@@ -194,11 +230,12 @@ func (r *Repository) addLines(ctx context.Context, transactionID, assetID int64,
 		if err := add(line.AccountID, -line.Amount); err != nil {
 			return err
 		}
-		if err := add(assetID, line.Amount); err != nil {
-			return err
-		}
+		cents += int64(math.Round(line.Amount * 100))
 	}
-	return nil
+	if cents == 0 {
+		return nil
+	}
+	return add(assetID, float64(cents)/100)
 }
 
 // absorbTransaction moves the entries, dues and licenses of a transaction into another, adding up

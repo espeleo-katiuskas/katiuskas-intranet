@@ -1,5 +1,5 @@
-// "Cuotas y licencias" of a new transaction on the page of an asset account: the people one payment
-// is for (a family, usually), with each one's annual due and license. The amounts are looked up, and
+// "Cuotas y licencias" of a transaction, new or being edited, on the page of an asset account: the
+// people one payment is for (a family, usually), with each one's annual due and license. The amounts are looked up, and
 // the whole is recorded at once with `POST /dues-and-licenses`.
 import { apiFetch, escapeHtml, formatCurrency, showError } from './api.js';
 import { extensionCandidates, onLeaveAllYear, priceOf } from './license-add-dialog.js';
@@ -8,13 +8,15 @@ import { loadPaymentAccounts } from './payment-accounts.js';
 const euros = (cents) => formatCurrency(cents / 100);
 const toCents = (amount) => Math.round(Number(amount) * 100);
 
-// `onChange` is called whenever the amounts or the people change.
-export function setupAccountFees({ onChange }) {
-  const box = document.getElementById('nt-fees');
-  const list = document.getElementById('nt-fees-people');
-  const search = document.getElementById('nt-fees-search');
-  const yearInput = document.getElementById('nt-fees-year');
-  const dateInput = document.getElementById('nt-date');
+// `prefix` is the dialog's ("nt" or "et"); `onChange` is called whenever the amounts or the people
+// change.
+export function setupAccountFees({ prefix, onChange }) {
+  const byId = (name) => document.getElementById(`${prefix}-${name}`);
+  const box = byId('fees');
+  const list = byId('fees-people');
+  const search = byId('fees-search');
+  const yearInput = byId('fees-year');
+  const dateInput = byId('date');
 
   let entries = []; // the picker's: { id: login, label }
   let users = new Map(); // login -> User, for the birth date
@@ -35,10 +37,10 @@ export function setupAccountFees({ onChange }) {
       types = allTypes;
       accounts = found;
       for (const [id, options] of [
-        ['nt-fees-dues-account', found.dues],
-        ['nt-fees-license-account', found.licenses],
+        ['fees-dues-account', found.dues],
+        ['fees-license-account', found.licenses],
       ]) {
-        document.getElementById(id).innerHTML = options
+        byId(id).innerHTML = options
           .map((a) => `<option value="${a.id}">${escapeHtml(a.name)}</option>`)
           .join('');
       }
@@ -53,7 +55,7 @@ export function setupAccountFees({ onChange }) {
   // processes that they can have. A new one needs the due, paid already or in this same payment.
   function licenseOptions(person) {
     const { data } = person;
-    const byId = typesById();
+    const kinds = typesById();
     const pending = data.licenses
       .filter((l) => l.year === year() && !l.paid && l.price > 0)
       .map((l) => ({
@@ -65,7 +67,7 @@ export function setupAccountFees({ onChange }) {
     const due = data.duePaid || person.dueOn;
     if (!due || onLeaveAllYear(data.leaves, year())) return pending;
     const managed = data.licenses.filter(
-      (l) => l.year === year() && byId[l.license_type_id]?.can_process,
+      (l) => l.year === year() && kinds[l.license_type_id]?.can_process,
     );
     const born = Number(users.get(person.login)?.birth_date?.slice(0, 4));
     const age = born > 1900 ? year() - born : null;
@@ -78,10 +80,10 @@ export function setupAccountFees({ onChange }) {
       if (!(price > 0)) continue;
       // With a license of the club that year already, only an extension of it.
       const base = managed.length
-        ? extensionCandidates(data.licenses, byId, type, year())[0]
+        ? extensionCandidates(data.licenses, kinds, type, year())[0]
         : null;
       if (managed.length && !base) continue;
-      const basePrice = base ? priceOf(byId[base.license_type_id], year()) : 0;
+      const basePrice = base ? priceOf(kinds[base.license_type_id], year()) : 0;
       offered.push({
         value: `new:${type.id}`,
         label: base ? `${type.name} (ampliación de ${base.type})` : type.name,
@@ -135,23 +137,21 @@ export function setupAccountFees({ onChange }) {
     const { dues, licenses } = totals();
     const lines = [];
     const line = (what, cents, selectId) => {
-      const select = document.getElementById(selectId);
+      const select = byId(selectId);
       const name = select.selectedOptions[0]?.textContent;
       lines.push(
         `<li>${what}: <strong>${euros(cents)}</strong>${name ? ` en «${escapeHtml(name)}»` : ''}</li>`,
       );
     };
-    if (dues) line('Cuotas', dues, 'nt-fees-dues-account');
-    if (licenses) line('Licencias', licenses, 'nt-fees-license-account');
-    document.getElementById('nt-fees-summary').innerHTML = lines.join('');
-    document.getElementById('nt-fees-dues-account-field').hidden =
-      !dues || accounts.dues.length < 2;
-    document.getElementById('nt-fees-license-account-field').hidden =
-      !licenses || accounts.licenses.length < 2;
+    if (dues) line('Cuotas', dues, 'fees-dues-account');
+    if (licenses) line('Licencias', licenses, 'fees-license-account');
+    byId('fees-summary').innerHTML = lines.join('');
+    byId('fees-dues-account-field').hidden = !dues || accounts.dues.length < 2;
+    byId('fees-license-account-field').hidden = !licenses || accounts.licenses.length < 2;
     const missing = [];
     if (dues && !accounts.dues.length) missing.push('cuotas');
     if (licenses && !accounts.licenses.length) missing.push('licencias');
-    const warning = document.getElementById('nt-fees-warning');
+    const warning = byId('fees-warning');
     warning.hidden = !missing.length;
     warning.textContent = `No hay ninguna cuenta de ingresos marcada para ${missing.join(' ni para ')}: se marca al editar la cuenta, en Contabilidad.`;
   }
@@ -240,8 +240,8 @@ export function setupAccountFees({ onChange }) {
     people[Number(dueAmount)].amount = event.target.value;
     changed();
   });
-  for (const id of ['nt-fees-dues-account', 'nt-fees-license-account']) {
-    document.getElementById(id).addEventListener('change', summary);
+  for (const id of ['fees-dues-account', 'fees-license-account']) {
+    byId(id).addEventListener('change', summary);
   }
 
   // The year follows the date (the next one in December) until it is typed.
@@ -272,10 +272,16 @@ export function setupAccountFees({ onChange }) {
     setEntries(picker) {
       entries = picker;
     },
-    // Shown only on an asset account.
-    show(shown) {
-      box.hidden = !shown;
-      if (shown) loadCatalogs().catch((err) => showError(err.message));
+    // People are added only on an asset account; what the transaction has already recorded
+    // (`recorded`, a text for each) is listed anywhere.
+    show(canAdd, recorded = []) {
+      box.hidden = !canAdd && recorded.length === 0;
+      byId('fees-add').hidden = !canAdd;
+      byId('fees-recorded').hidden = recorded.length === 0;
+      byId('fees-recorded-list').innerHTML = recorded
+        .map((text) => `<li>${escapeHtml(text)}</li>`)
+        .join('');
+      if (canAdd) loadCatalogs().catch((err) => showError(err.message));
     },
     reset() {
       people = [];
@@ -310,12 +316,11 @@ export function setupAccountFees({ onChange }) {
           license_id: license?.licenseId ?? null,
         };
       });
-      const account = (id, options) =>
-        options.length > 1 ? Number(document.getElementById(id).value) : null;
+      const account = (id, options) => (options.length > 1 ? Number(byId(id).value) : null);
       return {
         people: chosen,
-        dues_income_account_id: account('nt-fees-dues-account', accounts.dues),
-        license_income_account_id: account('nt-fees-license-account', accounts.licenses),
+        dues_income_account_id: account('fees-dues-account', accounts.dues),
+        license_income_account_id: account('fees-license-account', accounts.licenses),
       };
     },
   };

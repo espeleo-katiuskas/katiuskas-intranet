@@ -1088,7 +1088,9 @@ adding up those of an account (it has one entry per transaction). So no rule is 
 the same code over one database transaction for a list of people: every due first (a license needs
 it), then the licenses (new, or entered and not paid). Each makes its accounting transaction and
 `absorbTransaction` puts them all into one, moving the dues and licenses that point at them; the
-other lines of the request are added to it. A `PersonError` says whom a refusal is about.
+other lines of the request are added to it. With a `transaction_id` (the edit dialog) that
+transaction is the one, its entries replaced by those lines, and what it already paid for stays
+linked. A `PersonError` says whom a refusal is about.
 
 ### Processing a batch
 

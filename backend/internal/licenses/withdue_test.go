@@ -199,3 +199,46 @@ func TestTheDuesAndLicensesOfSeveralPeopleAreCollectedInOneTransaction(t *testin
 		t.Errorf("the first due should not have been recorded")
 	}
 }
+
+func TestDuesAndLicensesAreAddedToATransactionBeingEdited(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	cash, dueIncome := testutil.DuesAccounts(t, m.tx)
+	amount := 40.0
+	in := licenses.CollectInput{
+		AccountID: cash, OccurredOn: date("2027-01-02"), Description: "Recorded first",
+		DuesIncomeAccountID: &dueIncome,
+		Lines:               []licenses.CollectLine{{AccountID: dueIncome, Amount: 40}},
+		People:              []licenses.CollectPerson{{Login: m.person.Login, UserID: m.person.ID, Year: freeDueYear, Due: &amount}},
+	}
+	id, err := m.svc.Collect(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Editing it: the line that stood for the money goes, and another year is added. What it had
+	// recorded stays.
+	in.TransactionID, in.Lines, in.Description = id, nil, "Edited"
+	in.People[0].Year = freeDueYear + 1
+	again, err := m.svc.Collect(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, description := entries(t, m, *again)
+	if *again != *id || description != "Edited" || fmt.Sprint(got) != fmt.Sprint(map[int64]float64{cash: 40, dueIncome: -40}) {
+		t.Errorf("transaction %d (was %d) %q %v", *again, *id, description, got)
+	}
+	var count int
+	if err := m.tx.QueryRow(ctx, `SELECT count(*) FROM membership_dues WHERE transaction_id = $1`, *id).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Errorf("expected both dues on the transaction, got %d", count)
+	}
+
+	missing := *id + 100000
+	in.TransactionID, in.People[0].Year = &missing, freeDueYear+2
+	if _, err := m.svc.Collect(ctx, in); !errors.Is(err, licenses.ErrNoSuchTransaction) {
+		t.Errorf("expected ErrNoSuchTransaction, got %v", err)
+	}
+}

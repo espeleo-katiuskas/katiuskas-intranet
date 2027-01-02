@@ -315,7 +315,8 @@ Directiva).
   - body: `account_id`, `occurred_on`, `description`, `people` (`login`, `year`, and `due`,
     `license_type_id` with `extends_license_id`, or `license_id`), `lines` (`account_id`,
     `amount`: anything else in the same transaction), `dues_income_account_id`,
-    `license_income_account_id`
+    `license_income_account_id`, `occurred_at`, and `transaction_id` to edit that transaction:
+    `lines` then replace its entries and the people are added to it
   - returns: 201 `{transaction_id}` (null if nothing costs anything)
   - errors: those of recording a due or a license, whose message starts with the person's `login`;
     400 `invalid_amount`

@@ -2507,20 +2507,32 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - Above the table are a "Buscar en la descripción" box with a Desde/Hasta filter (the
   `limit`/`offset`/`from`/`to`/`q` query parameters of that route, applied with "Filtrar").
 
-#### "Cuotas y licencias" in a new transaction
+#### "Cuotas y licencias"
 
-- For an admin, "+ Nueva transacción" on an `asset` account has this section (`account-fees.js`),
-  between the lines and "Ficheros". It is the only way to record cuotas and licencias with a new
-  transaction: on other accounts the dialog offers nothing about them.
+Both "+ Nueva transacción" and "Editar" have this section (`account-fees.js`, one per dialog),
+between the lines and "Ficheros", for an admin on an `asset` account.
+
 - Each person added gets a card: "Cuota" with the amount of their age, already ticked if the due of
   the year is not recorded, and a select with the licenses they can pay (one entered and not paid,
   chosen already, or a new one of a type the club processes, with its price; the rules are those of
   "+ Licencia").
 - One "Año" for all, following the date. The cuotas and licencias are summed below, with the
-  account they go to (asked only when there are several), and count in "Total en esta cuenta".
+  account they go to (asked only when there are several), and count in "Total en esta cuenta",
+  which is the lines plus them.
 - The lines are then optional: they are for anything else in the same transaction, such as a
-  discount (negative, against the account of the cuotas). The description is proposed from the
-  names until somebody types one. Saving is `POST /dues-and-licenses`.
+  discount (negative, against the account of the cuotas).
+- Saving with people is `POST /dues-and-licenses`. A new transaction gets its description proposed
+  from the names until somebody types one.
+
+When editing:
+
+- What the transaction has already paid for is listed in the section, read-only (from the
+  `dues`/`licenses` of `GET /transactions/{id}`), also on accounts where nothing can be added.
+  Its money is in the lines.
+- To record a payment that was already there, remove or reduce the line that stood for it and add
+  the people. If the total changes, the dialog asks before saving.
+- The request carries `transaction_id`: the lines replace the entries and the people are added, all
+  in one go.
 
 #### A link to one transaction
 
@@ -2607,7 +2619,7 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - If the transaction doesn't have exactly one entry on this account, or has no other entry (only
   possible by calling the API directly), editing is refused with an explanation instead of silently
   merging them.
-- The dues/licenses sections follow every account picked on any line (`sectionsFor`), not just one.
+- For what it does with cuotas and licencias, see "Cuotas y licencias" above.
 - "Borrar" (`confirm`-gated, the same pattern `member.js`'s own delete buttons use) removes the
   whole transaction, every entry included.
 
@@ -2626,48 +2638,6 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - The "+ Nueva transacción" dialog opens with today's date (`todayAsInputValue`, built from local
   getters: `toISOString()` would be UTC's date, already tomorrow's for part of the evening east of
   it).
-
-#### Dues and licenses sections of "Editar"
-
-- The edit dialog also carries, for a real admin only (`data-roles="admin"`; POST dues/licenses is
-  admin-only), a "Cuotas anuales a registrar" and a "Licencias nuevas a registrar" section
-  (`setupDuesAndLicensesSection`, prefix `et`).
-- Each section is a list of pending chips sent as `POST /users/{login}/dues`/`licenses` once the
-  transaction itself is saved.
-- The licenses section can also **assign a license already asked for** to the payment: a list of
-  the licenses that are not paid yet (`GET /licenses?pending=payment`, read each time the dialog
-  opens) and "+ Asignar licencia pendiente de pago", which adds a chip. Those are tied to the
-  transaction when it is saved with `PUT /licenses/{id}/payment` (`transaction_id`), before any
-  new license is created, instead of creating one. It follows the same qualifying rule as adding a
-  license and is hidden when no license is waiting for payment.
-- Each section is hidden (`hidden`) until it could actually succeed: `sectionsFor` shows dues if
-  this account or any account picked on a line has `allows_dues`, licenses if any has
-  `allows_licenses`. This is re-evaluated whenever a line's picker changes and whenever the dialog
-  opens.
-- A section that gets hidden also drops its pending chips: otherwise one added while a qualifying
-  account was selected would still be sent, and only rejected by the API after the transaction was
-  already saved.
-- When neither section applies, a hint explains that an account has to be marked for it, in
-  Contabilidad, instead of showing nothing.
-
-##### What earlier saves registered
-
-- Separately from that, it lists what earlier saves already registered against the
-  transaction, read-only (no ×: nothing removes a due). It reads them from the `dues`/`licenses`
-  its own `GET /transactions/{id}` already returns (`setExisting`).
-- A section stays visible for as long as it has something to list even when no account qualifies
-  any more (the flag was since turned off, or the accounts changed): it is a record of what was
-  paid, not something about to be sent.
-- Its add controls follow the qualifying rule above.
-
-##### Suggested year
-
-- Each section's "Año" input starts from the transaction's date: that date's own year, or the next
-  one in December, since a payment that late is almost always for the following year
-  (`suggestedYear`).
-- The inputs keep following the date until the person types in one, which is then left alone until
-  the dialog is next opened (`editedYearInputs`, cleared by `reset`/`syncYears`).
-- Adding a chip puts that input back on the suggestion, from the transaction's date.
 
 #### The "otra cuenta" picker
 

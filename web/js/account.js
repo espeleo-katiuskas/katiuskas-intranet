@@ -12,7 +12,6 @@ import {
   hasAnyRole,
   personPickerLabeler,
   renderPickerOptions,
-  resolvePickerId,
 } from './api.js';
 import { setupAccountFees } from './account-fees.js';
 import { initPage } from './layout.js';
@@ -39,14 +38,8 @@ const viewer = await initPage({ requireAnyRole: ['admin', 'board', 'money'] });
 const canWrite = hasAnyRole(viewer, ['admin', 'money']);
 if (!canWrite) document.getElementById('toggle-new-transaction').hidden = true;
 
-// Attaching a due or a brand-new license to a transaction (see
-// setupDuesAndLicensesSection below) hits POST /users/{login}/dues and
-// POST /users/{login}/licenses, both admin-only at the API itself —
-// tighter than this whole page's own admin/money gate, so those two
-// sections only ever show for a real admin, never for someone who only
-// holds "money" (data-roles="admin" in cuenta.html already hides the
-// markup for them; this just keeps this file from wiring up listeners
-// on elements that, for them, were never rendered in the first place).
+// Recording dues and licenses with a transaction ("Cuotas y licencias", account-fees.js) is
+// admin-only at the API itself, tighter than this page's own admin/money gate.
 const isRealAdmin = hasAnyRole(viewer, ['admin']);
 
 // `/cuenta?transaction=<id>` is the link the pages use when they only know the transaction (see
@@ -69,15 +62,12 @@ if (accountId === null) await stopAsNotFound();
 let allAccounts = []; // from the last GET /accounts — reused by every "otra cuenta" picker on this page, new-transaction and edit alike
 let editingTransactionDate = null; // the date it had when the dialog opened, to know if it moved
 let editingTransactionOccurredAt = null; // and the moment, kept when the date is not changed
+let editingTotalCents = 0; // what this account had in it when the dialog opened
 let editingTransactionId = null; // which transaction #edit-transaction-dialog's fields currently belong to — set right before it opens, read back on save
 
-// userEntries is the people directory, loaded for everyone: it turns the
-// logins in a transaction's detail (the cuotas and licencias it paid
-// for) into names, and, for a real admin only, feeds the socio pickers
-// of "Cuotas y licencias" (new transaction) and of the cuota and
-// licencia sections of the edit dialog — see setupDuesAndLicensesSection. allLicenseTypes backs the license-type
-// picker, so it too is only loaded for a real admin (POST dues/licenses
-// is admin-only, so there's nothing for anyone else to pick).
+// userEntries is the people directory, loaded for everyone: it turns the logins in a
+// transaction's detail (the cuotas and licencias it paid for) into names and, for a real admin,
+// feeds the pickers of "Cuotas y licencias".
 let userEntries = [];
 
 // A person's display name from their login — the picker's own label
@@ -85,8 +75,6 @@ let userEntries = [];
 function personName(login) {
   return userEntries.find((e) => e.id === login)?.label.replace(/ #.*$/, '') ?? login;
 }
-let allLicenseTypes = [];
-let licenseTypesById = {};
 
 async function loadCatalogs() {
   try {
@@ -101,391 +89,15 @@ async function loadCatalogs() {
         id: person.login,
         label: labelOf(person),
       }));
-    if (isRealAdmin) {
-      for (const id of ['et-due-user-options', 'et-license-user-options']) {
-        document.getElementById(id).innerHTML = renderPickerOptions(userEntries);
-      }
-      document.getElementById('nt-fees-options').innerHTML = renderPickerOptions(userEntries);
-      fees.setEntries(userEntries);
+    for (const [prefix, dialogFees] of Object.entries(fees ?? {})) {
+      document.getElementById(`${prefix}-fees-options`).innerHTML =
+        renderPickerOptions(userEntries);
+      dialogFees.setEntries(userEntries);
     }
   } catch {
     showError('No se pudo cargar la lista de socios.');
   }
-  if (!isRealAdmin) return;
-  try {
-    allLicenseTypes = await apiFetch('/license-types');
-    licenseTypesById = Object.fromEntries(allLicenseTypes.map((t) => [t.id, t]));
-    const options = allLicenseTypes
-      .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`)
-      .join('');
-    document.getElementById('et-license-type').innerHTML = options;
-  } catch {
-    showError('No se pudo cargar el catálogo de licencias.');
-  }
 }
-
-// Backs the "cuotas anuales"/"licencias" sections of the edit dialog (prefix "et", see
-// cuenta.html; a new transaction has "Cuotas y licencias", account-fees.js). Nothing added here is sent anywhere until the
-// transaction itself is actually saved: "+ Añadir cuota"/"+ Añadir
-// licencia" only appends to a pending, client-side-only list (rendered
-// as removable chips); submitPending walks that list afterward, one
-// sequential POST per item, once the transaction's own id and date are
-// known. A single transaction can cover several socios' cuotas, or a
-// mix of cuotas and brand-new licenses, all at once. Editing an
-// existing transaction can only ever add to what it already paid for:
-// there's no way to remove, from this dialog, a due/license some
-// earlier save already linked to it.
-function setupDuesAndLicensesSection(prefix) {
-  let pendingDues = [];
-  let pendingLicenses = [];
-  // The licenses already asked for and not paid yet that this transaction pays, as chosen from the
-  // list (`unpaid`, read from the API): { id, label }. They are tied to the transaction when it is
-  // saved, with PUT /licenses/{id}/payment, instead of being created.
-  let pendingAssigned = [];
-  let unpaid = [];
-
-  function renderDueChips() {
-    document.getElementById(`${prefix}-dues-chips`).innerHTML = pendingDues
-      .map(
-        (due, index) =>
-          `<span class="badge-removable">${escapeHtml(due.label)}<button type="button" data-remove-due="${index}" title="Quitar">×</button></span>`,
-      )
-      .join('');
-  }
-
-  function renderLicenseChips() {
-    const chip = (label, attr, index) =>
-      `<span class="badge-removable">${escapeHtml(label)}<button type="button" ${attr}="${index}" title="Quitar">×</button></span>`;
-    document.getElementById(`${prefix}-licenses-chips`).innerHTML = [
-      ...pendingAssigned.map((l, i) => chip(l.label, 'data-remove-assigned', i)),
-      ...pendingLicenses.map((l, i) => chip(l.label, 'data-remove-license', i)),
-    ].join('');
-    renderAssignOptions();
-  }
-
-  // The licenses that can still be assigned: the unpaid ones not already chosen.
-  function renderAssignOptions() {
-    const chosen = new Set(pendingAssigned.map((l) => l.id));
-    const available = unpaid.filter((l) => !chosen.has(l.id));
-    document.getElementById(`${prefix}-assign-license`).innerHTML = available
-      .map(
-        (l) =>
-          `<option value="${l.id}">${escapeHtml(`${personName(l.user_login)} · ${l.type} · ${l.year} · ${formatCurrency(l.price)}`)}</option>`,
-      )
-      .join('');
-    document.getElementById(`${prefix}-assign-license-row`).hidden =
-      !canAdd.licenses || available.length === 0;
-  }
-
-  async function loadUnpaid() {
-    try {
-      unpaid = await apiFetch('/licenses?pending=payment');
-    } catch {
-      unpaid = [];
-    }
-    renderAssignOptions();
-  }
-
-  document.getElementById(`${prefix}-assign-license-button`).addEventListener('click', () => {
-    const id = Number(document.getElementById(`${prefix}-assign-license`).value);
-    const license = unpaid.find((l) => l.id === id);
-    if (!license) return;
-    pendingAssigned.push({
-      id,
-      label: `${personName(license.user_login)} · ${license.type} · ${license.year}`,
-    });
-    renderLicenseChips();
-  });
-
-  document.getElementById(`${prefix}-dues-chips`).addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-remove-due]');
-    if (!button) return;
-    pendingDues.splice(Number(button.dataset.removeDue), 1);
-    renderDueChips();
-  });
-
-  document.getElementById(`${prefix}-licenses-chips`).addEventListener('click', (event) => {
-    const assigned = event.target.closest('button[data-remove-assigned]');
-    if (assigned) {
-      pendingAssigned.splice(Number(assigned.dataset.removeAssigned), 1);
-      renderLicenseChips();
-      return;
-    }
-    const button = event.target.closest('button[data-remove-license]');
-    if (!button) return;
-    pendingLicenses.splice(Number(button.dataset.removeLicense), 1);
-    renderLicenseChips();
-  });
-
-  // The cuota's and the license's "Año" inputs start out filled with the
-  // year the transaction's date points at — that date's own year, or the
-  // next one if it falls in December, since a payment that late is almost
-  // always for the following year (the same reasoning behind a license
-  // having its own year, separate from the dates of its processing: see
-  // licenses.CreateInput.Year). They follow the date while the person
-  // hasn't typed in them; one they've edited themselves is left alone
-  // from then on, until the dialog is next opened.
-  const dateInput = document.getElementById(`${prefix}-date`);
-  const yearInputs = [
-    document.getElementById(`${prefix}-due-year`),
-    document.getElementById(`${prefix}-license-year`),
-  ];
-  const editedYearInputs = new Set();
-
-  function suggestedYear() {
-    const [year, month] = dateInput.value.split('-').map(Number);
-    if (!year || !month) return '';
-    return String(month === 12 ? year + 1 : year);
-  }
-
-  function fillYears() {
-    const suggested = suggestedYear();
-    for (const input of yearInputs) {
-      if (!editedYearInputs.has(input)) input.value = suggested;
-    }
-  }
-
-  for (const input of yearInputs) {
-    input.addEventListener('input', () => editedYearInputs.add(input));
-  }
-  dateInput.addEventListener('input', fillYears);
-
-  document.getElementById(`${prefix}-license-type`).addEventListener('change', (event) => {
-    const chosen = licenseTypesById[Number(event.target.value)];
-    document.getElementById(`${prefix}-license-other-detail`).hidden = !chosen?.is_other;
-  });
-
-  // Both "add" rows sit inside the transaction's own <form> (so their
-  // picker inputs can share its field-grid layout) — without this,
-  // pressing Enter while typing in one of them would submit the whole
-  // transaction early instead of just adding the chip, since that's a
-  // plain text input's default behavior inside any <form>. Enter here
-  // triggers the row's own "+ Añadir" button instead.
-  for (const rowPrefix of [`${prefix}-add-due`, `${prefix}-add-license`]) {
-    document
-      .getElementById(rowPrefix)
-      .closest('.role-add-row')
-      .addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter') return;
-        event.preventDefault();
-        document.getElementById(rowPrefix).click();
-      });
-  }
-
-  document.getElementById(`${prefix}-add-due`).addEventListener('click', () => {
-    const userInput = document.getElementById(`${prefix}-due-user`);
-    const yearInput = document.getElementById(`${prefix}-due-year`);
-    const login = resolvePickerId(userEntries, userInput.value);
-    const year = Number(yearInput.value);
-    if (!login || !year) {
-      showError('Elige un socio de la lista e indica el año, antes de añadir la cuota.');
-      return;
-    }
-    const personLabel =
-      userEntries.find((e) => e.id === login)?.label.replace(/ #.*$/, '') ?? login;
-    pendingDues.push({ login, year, label: `${personLabel} · ${year}` });
-    userInput.value = '';
-    editedYearInputs.delete(yearInput);
-    fillYears();
-    renderDueChips();
-  });
-
-  document.getElementById(`${prefix}-add-license`).addEventListener('click', () => {
-    const userInput = document.getElementById(`${prefix}-license-user`);
-    const typeSelect = document.getElementById(`${prefix}-license-type`);
-    const otherDetailInput = document.getElementById(`${prefix}-license-other-detail`);
-    const yearInput = document.getElementById(`${prefix}-license-year`);
-    const login = resolvePickerId(userEntries, userInput.value);
-    const licenseTypeId = Number(typeSelect.value);
-    const chosen = licenseTypesById[licenseTypeId];
-    const year = Number(yearInput.value);
-    if (!login || !licenseTypeId || !year) {
-      showError(
-        'Elige un socio y un tipo de licencia de la lista, e indica el año, antes de añadir la licencia.',
-      );
-      return;
-    }
-    const otherDetail = otherDetailInput.value.trim() || null;
-    if (chosen?.is_other && !otherDetail) {
-      showError('Indica de qué licencia se trata.');
-      return;
-    }
-    const personLabel =
-      userEntries.find((e) => e.id === login)?.label.replace(/ #.*$/, '') ?? login;
-    const typeLabel = chosen?.is_other ? `${chosen.name}: ${otherDetail}` : (chosen?.name ?? '?');
-    pendingLicenses.push({
-      login,
-      licenseTypeId,
-      otherDetail: chosen?.is_other ? otherDetail : null,
-      year,
-      label: `${personLabel} · ${typeLabel} · ${year}`,
-    });
-    userInput.value = '';
-    typeSelect.selectedIndex = 0;
-    otherDetailInput.value = '';
-    otherDetailInput.hidden = true;
-    editedYearInputs.delete(yearInput);
-    fillYears();
-    renderLicenseChips();
-  });
-
-  function reset() {
-    pendingDues = [];
-    pendingLicenses = [];
-    pendingAssigned = [];
-    editedYearInputs.clear();
-    renderDueChips();
-    renderLicenseChips();
-    setExisting({ dues: [], licenses: [] });
-  }
-
-  // Called each time the dialog opens, once its date is filled in: starts
-  // both year inputs over from the date, whatever was typed last time.
-  function syncYears() {
-    editedYearInputs.clear();
-    fillYears();
-    loadUnpaid();
-  }
-
-  // Each section shows up for one of two reasons, tracked separately:
-  //  - it can ADD: dues if either of the transaction's two accounts is
-  //    marked allows_dues, licenses if either is marked allows_licenses
-  //    (see sectionsFor, setVisibility). Whatever can't add is also
-  //    emptied — a chip added while the other account was selected must
-  //    not still be sent once the person has switched to one that
-  //    doesn't qualify, since the API would only reject it
-  //    (transaction_not_for_dues/_licenses) after the transaction itself
-  //    was already saved;
-  //  - it already HAS something to show: what an earlier save registered
-  //    against this transaction (setExisting — only the edit dialog ever
-  //    has any). That stays visible even if no account qualifies any
-  //    more (the flag was since turned off, or the accounts changed): it
-  //    is a record of what was paid, not something about to be sent.
-  // When neither section can add, a hint says why and where to change it.
-  const duesField = document.getElementById(`${prefix}-dues-field`);
-  const licensesField = document.getElementById(`${prefix}-licenses-field`);
-  const duesAddRow = document.getElementById(`${prefix}-add-due`).closest('.role-add-row');
-  const licensesAddRow = document.getElementById(`${prefix}-add-license`).closest('.role-add-row');
-  const duesHint = document.getElementById(`${prefix}-dues-hint`);
-  const licensesHint = document.getElementById(`${prefix}-licenses-hint`);
-  const flagsHint = document.getElementById(`${prefix}-flags-hint`);
-  const datesHint = document.getElementById(`${prefix}-dates-hint`);
-  const duesExisting = document.getElementById(`${prefix}-dues-existing`);
-  const licensesExisting = document.getElementById(`${prefix}-licenses-existing`);
-  let canAdd = { dues: false, licenses: false };
-  let existing = { dues: [], licenses: [] };
-
-  function applyVisibility() {
-    duesField.hidden = !(canAdd.dues || existing.dues.length);
-    licensesField.hidden = !(canAdd.licenses || existing.licenses.length);
-    duesAddRow.hidden = !canAdd.dues;
-    licensesAddRow.hidden = !canAdd.licenses;
-    renderAssignOptions();
-    if (duesHint) duesHint.hidden = !canAdd.dues;
-    if (licensesHint) licensesHint.hidden = !canAdd.licenses;
-    flagsHint.hidden = canAdd.dues || canAdd.licenses;
-    if (datesHint) datesHint.hidden = !(canAdd.dues || canAdd.licenses);
-  }
-
-  function setVisibility({ dues, licenses }) {
-    canAdd = { dues, licenses };
-    if (!dues) {
-      pendingDues = [];
-      renderDueChips();
-    }
-    if (!licenses) {
-      pendingLicenses = [];
-      pendingAssigned = [];
-    }
-    renderLicenseChips();
-    applyVisibility();
-  }
-
-  // What an earlier save already registered against this transaction,
-  // as read-only chips (no ×: there's no endpoint to remove a due, and
-  // removing a license isn't something this dialog offers).
-  function setExisting({ dues, licenses }) {
-    existing = { dues, licenses };
-    if (duesExisting) {
-      duesExisting.innerHTML = dues
-        .map(
-          (due) =>
-            `<span class="badge">${escapeHtml(`${personName(due.user_login)} · ${due.year}`)}</span>`,
-        )
-        .join(' ');
-    }
-    if (licensesExisting) {
-      licensesExisting.innerHTML = licenses
-        .map(
-          (license) =>
-            `<span class="badge">${escapeHtml(`${personName(license.user_login)} · ${license.type} · ${license.year}`)}</span>`,
-        )
-        .join(' ');
-    }
-    applyVisibility();
-  }
-
-  // Sends every pending due/license, tied to transactionId, once the
-  // transaction itself is safely saved — sequential, not parallel: a
-  // clearer one-item-at-a-time failure story than Promise.all's
-  // all-or-nothing rejection, for what's expected to be at most a
-  // handful of calls. Each failure is collected rather than thrown
-  // immediately, since the transaction itself already succeeded by this
-  // point — one bad chip shouldn't stop the rest from going through.
-  async function submitPending(transactionId, occurredOnDate) {
-    const errors = [];
-    for (const due of pendingDues) {
-      try {
-        await apiFetch(`/users/${due.login}/dues`, {
-          method: 'POST',
-          body: JSON.stringify({
-            year: due.year,
-            transaction_id: transactionId,
-            start_date: occurredOnDate,
-          }),
-        });
-      } catch (err) {
-        errors.push(`cuota de ${due.label}: ${err.message}`);
-      }
-    }
-    for (const license of pendingAssigned) {
-      try {
-        await apiFetch(`/licenses/${license.id}/payment`, {
-          method: 'PUT',
-          body: JSON.stringify({ transaction_id: transactionId }),
-        });
-      } catch (err) {
-        errors.push(`licencia de ${license.label}: ${err.message}`);
-      }
-    }
-    for (const license of pendingLicenses) {
-      try {
-        await apiFetch(`/users/${license.login}/licenses`, {
-          method: 'POST',
-          body: JSON.stringify({
-            license_type_id: license.licenseTypeId,
-            other_detail: license.otherDetail,
-            year: license.year,
-            transaction_id: transactionId,
-          }),
-        });
-      } catch (err) {
-        errors.push(`licencia de ${license.label}: ${err.message}`);
-      }
-    }
-    reset();
-    loadUnpaid();
-    return errors;
-  }
-
-  renderDueChips();
-  renderLicenseChips();
-  setVisibility({ dues: false, licenses: false });
-  loadUnpaid();
-  return { reset, submitPending, setVisibility, setExisting, syncYears };
-}
-
-const editTransactionDuesLicenses = isRealAdmin ? setupDuesAndLicensesSection('et') : null;
 
 // Backs both dialogs' "cantidad + otra cuenta" lines (prefix "nt"/"et", the
 // #nt-lines/#et-lines containers in cuenta.html). A transaction made here
@@ -502,7 +114,7 @@ const editTransactionDuesLicenses = isRealAdmin ? setupDuesAndLicensesSection('e
 // picker starts on "— Elige una cuenta —" rather than on the first
 // account, which is what lets "filled" mean something: otherwise every
 // new line would already count as filled the moment it appeared.
-function setupEntryLines(prefix, onChange, extraCents = () => 0) {
+function setupEntryLines(prefix, extraCents) {
   const container = document.getElementById(`${prefix}-lines`);
   // Hidden accounts this dialog's transaction already uses (edit only).
   let keepHidden = new Set();
@@ -554,12 +166,6 @@ function setupEntryLines(prefix, onChange, extraCents = () => 0) {
     }));
   }
 
-  function selectedAccountIds() {
-    return rows()
-      .filter((row) => row.accountValue !== '')
-      .map((row) => Number(row.accountValue));
-  }
-
   // The lines the person filled in, validated — throws with a message for
   // the submit handler to show if they aren't usable: a half-filled line,
   // a zero amount (an entry can't be zero), no lines at all, or amounts
@@ -601,73 +207,42 @@ function setupEntryLines(prefix, onChange, extraCents = () => 0) {
       container.insertAdjacentHTML('beforeend', lineHtml(false));
     }
     updateTotal();
-    onChange();
   }
   container.addEventListener('input', onEdited);
   container.addEventListener('change', onEdited);
 
-  return { setLines, read, selectedAccountIds, updateTotal };
+  return { setLines, read, updateTotal };
 }
 
-// Cuotas and licencias of several people at once, in a new transaction of an asset account.
-const fees = isRealAdmin
-  ? setupAccountFees({
-      onChange: () => {
-        transactionLines.nt.updateTotal();
-        proposeDescription();
-      },
-    })
-  : null;
+// Cuotas and licencias of several people at once, in each of the two dialogs.
+const feesOf = (prefix) =>
+  setupAccountFees({
+    prefix,
+    onChange: () => {
+      transactionLines[prefix].updateTotal();
+      if (prefix === 'nt') proposeDescription();
+    },
+  });
+const fees = isRealAdmin ? { nt: feesOf('nt'), et: feesOf('et') } : null;
 const isAssetAccount = () =>
   allAccounts.find((a) => a.id === accountId)?.effective_type === 'asset';
 
-// The description follows the people until somebody types one.
+// The description of a new transaction follows the people until somebody types one.
 let proposedDescription = '';
 function proposeDescription() {
   const input = document.getElementById('nt-description');
   if (input.value !== '' && input.value !== proposedDescription) return;
-  const names = fees?.names() ?? [];
+  const names = fees?.nt.names() ?? [];
   proposedDescription = names.length
-    ? `Cuotas y licencias ${fees.year()}: ${names.join(', ')}`
+    ? `Cuotas y licencias ${fees.nt.year()}: ${names.join(', ')}`
     : '';
   input.value = proposedDescription;
 }
 
 const transactionLines = {
-  nt: setupEntryLines(
-    'nt',
-    () => refreshDuesLicensesSections('nt'),
-    () => fees?.totalCents() ?? 0,
-  ),
-  et: setupEntryLines('et', () => refreshDuesLicensesSections('et')),
+  nt: setupEntryLines('nt', () => fees?.nt.totalCents() ?? 0),
+  et: setupEntryLines('et', () => fees?.et.totalCents() ?? 0),
 };
-
-// A transaction can record cuotas if this account or any of the other
-// accounts on its lines is marked allows_dues, and licencias if any is
-// marked allows_licenses (the API refuses it otherwise — see
-// memberships.Service.RecordDue/licenses.Service.Create — so these
-// sections only ever appear when they could actually succeed).
-function sectionsFor(otherAccountIds) {
-  const involved = [accountId, ...otherAccountIds].map((id) =>
-    allAccounts.find((a) => a.id === id),
-  );
-  return {
-    dues: involved.some((account) => account?.allows_dues),
-    licenses: involved.some((account) => account?.allows_licenses),
-  };
-}
-
-// Re-evaluates what a dialog offers about cuotas and licencias: "Cuotas y licencias" in a new
-// transaction of an asset account; in the edit one, the sections that the accounts its lines have
-// picked so far allow. A no-op for anyone who isn't a real admin, who gets none of it.
-function refreshDuesLicensesSections(prefix) {
-  if (prefix === 'nt') fees?.show(isAssetAccount());
-  else {
-    editTransactionDuesLicenses?.setVisibility(
-      sectionsFor(transactionLines.et.selectedAccountIds()),
-    );
-  }
-}
 
 // An account with child accounts has no entries of its own: its page lists those
 // of everything below it, with their total as the balance.
@@ -731,7 +306,7 @@ async function loadAccount() {
     document.getElementById('toggle-new-transaction').hidden = isGroupView() || !canWrite;
     document.getElementById('entries-account-head').hidden = !isGroupView();
     transactionLines.nt.setLines([]);
-    refreshDuesLicensesSections('nt');
+    fees?.nt.show(isAssetAccount());
   } catch {
     showError('No se pudo cargar la cuenta.');
   }
@@ -991,9 +566,6 @@ async function toggleEntryDetail(row) {
 const editTransactionDialog = document.getElementById('edit-transaction-dialog');
 const editTransactionForm = document.getElementById('edit-transaction-form');
 initModal(editTransactionDialog, editTransactionForm);
-if (editTransactionDuesLicenses) {
-  editTransactionDialog.addEventListener('close', () => editTransactionDuesLicenses.reset());
-}
 
 // The ledger listing only ever carries this account's own side of each
 // transaction (see AccountEntry's own doc comment) — editing needs the
@@ -1045,20 +617,21 @@ async function openEditTransactionDialog(transactionId) {
     editingTransactionOccurredAt = transaction.occurred_at;
     editingTransactionDate = localDateOf(transaction.occurred_at);
     document.getElementById('et-date').value = editingTransactionDate;
-    editTransactionDuesLicenses?.syncYears();
     document.getElementById('et-description').value = transaction.description;
     transactionLines.et.setLines(
       otherEntries.map((e) => ({ amount: -e.amount, accountId: e.account_id })),
     );
-    refreshDuesLicensesSections('et');
-    // GET /transactions/{id} also says which cuotas and licencias this
-    // transaction already paid for, but only to admin/board — read-only
-    // here (see setupDuesAndLicensesSection's setExisting). Absent for
-    // anyone else, who never has these sections at all.
-    editTransactionDuesLicenses?.setExisting({
-      dues: transaction.dues ?? [],
-      licenses: transaction.licenses ?? [],
-    });
+    // GET /transactions/{id} also says which cuotas and licencias this transaction already paid
+    // for, but only to admin/board.
+    fees?.et.show(isAssetAccount(), [
+      ...(transaction.dues ?? []).map((d) => `${personName(d.user_login)} · cuota ${d.year}`),
+      ...(transaction.licenses ?? []).map(
+        (l) => `${personName(l.user_login)} · ${l.type} · ${l.year}`,
+      ),
+    ]);
+    fees?.et.reset();
+    // What this account has now, to ask before a save that changes it by adding people.
+    editingTotalCents = Math.round(ownEntries[0].amount * 100);
     await showEditFiles(transactionId);
     openModal(editTransactionDialog);
     document.getElementById('et-description').focus();
@@ -1075,32 +648,48 @@ editTransactionForm.addEventListener('submit', async (event) => {
   const submitButton = editTransactionForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
-    const lines = transactionLines.et.read();
-    await apiFetch(`/transactions/${editingTransactionId}`, {
-      method: 'PUT',
-      body: JSON.stringify(
-        entriesBody(dateValue, description, lines, editingTransactionOccurredAt),
-      ),
-    });
-    // editingTransactionId itself never changes on a PATCH, so any
-    // dues/licenses added here are tied to the same transaction the
-    // edit just corrected — see setupDuesAndLicensesSection's own doc
-    // comment on why this can only ever add to it, never replace what a
-    // previous save already linked.
-    const pendingErrors = editTransactionDuesLicenses
-      ? await editTransactionDuesLicenses.submitPending(editingTransactionId, dateValue)
-      : [];
-    pendingErrors.push(
-      ...(await uploadTransactionFiles(
-        editingTransactionId,
-        document.getElementById('et-files-input').files,
-      )),
+    const withFees = isAssetAccount() && fees?.et.count() > 0;
+    const lines = transactionLines.et.read({ optional: withFees });
+    if (withFees) {
+      const total =
+        lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0) + fees.et.totalCents();
+      if (
+        total !== editingTotalCents &&
+        !confirm(
+          `El total en esta cuenta pasa de ${formatCurrency(editingTotalCents / 100)} a ${formatCurrency(total / 100)}. Si el dinero de estas cuotas o licencias ya estaba contado en alguna línea, bórrala o redúcela antes. ¿Guardar así?`,
+        )
+      ) {
+        return;
+      }
+      await apiFetch('/dues-and-licenses', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...fees.et.body(),
+          transaction_id: editingTransactionId,
+          account_id: accountId,
+          occurred_on: dateValue,
+          occurred_at: occurredAtOf(dateValue, editingTransactionOccurredAt),
+          description,
+          lines: lines.map((line) => ({ account_id: line.accountId, amount: line.amount })),
+        }),
+      });
+    } else {
+      await apiFetch(`/transactions/${editingTransactionId}`, {
+        method: 'PUT',
+        body: JSON.stringify(
+          entriesBody(dateValue, description, lines, editingTransactionOccurredAt),
+        ),
+      });
+    }
+    const pendingErrors = await uploadTransactionFiles(
+      editingTransactionId,
+      document.getElementById('et-files-input').files,
     );
     // Closed first: while a dialog is open, showError writes into it (see
     // api.js), and this message has to outlive it.
     editTransactionDialog.close();
     if (pendingErrors.length) {
-      showError(`Transacción actualizada, pero no se pudo registrar: ${pendingErrors.join(' · ')}`);
+      showError(`Transacción actualizada, pero no se pudo adjuntar: ${pendingErrors.join(' · ')}`);
     } else {
       showFeedback('Transacción actualizada.');
     }
@@ -1113,7 +702,7 @@ editTransactionForm.addEventListener('submit', async (event) => {
       await revealTransaction(editingTransactionId);
     }
   } catch (err) {
-    showError(accountingErrorText(err));
+    showError(feesErrorText(err, fees?.et));
   } finally {
     submitButton.disabled = false;
   }
@@ -1171,6 +760,13 @@ document.getElementById('entries-table-body').addEventListener('keydown', async 
 });
 
 const newTransactionDialog = document.getElementById('new-transaction-dialog');
+// A refused "Cuotas y licencias" says for whom: "<login>: …".
+function feesErrorText(err, dialogFees) {
+  const login = /^(\S+): /.exec(err.apiMessage ?? '')?.[1];
+  const who = dialogFees?.has(login) ? `${personName(login)}: ` : '';
+  return `${who}${accountingErrorText(err)}`;
+}
+
 const newTransactionForm = document.getElementById('new-transaction-form');
 initModal(newTransactionDialog, newTransactionForm);
 
@@ -1187,8 +783,8 @@ document.getElementById('toggle-new-transaction').addEventListener('click', () =
   document.getElementById('nt-date').value = todayAsInputValue();
   transactionLines.nt.setLines([]);
   document.getElementById('nt-files-input').value = '';
-  fees?.reset();
-  refreshDuesLicensesSections('nt');
+  fees?.nt.show(isAssetAccount());
+  fees?.nt.reset();
   openModal(newTransactionDialog);
   document.getElementById('nt-date').focus();
 });
@@ -1217,14 +813,14 @@ newTransactionForm.addEventListener('submit', async (event) => {
   const submitButton = newTransactionForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
-    const withFees = isAssetAccount() && fees?.count() > 0;
+    const withFees = isAssetAccount() && fees?.nt.count() > 0;
     const lines = transactionLines.nt.read({ optional: withFees });
     let transaction;
     if (withFees) {
       const { transaction_id } = await apiFetch('/dues-and-licenses', {
         method: 'POST',
         body: JSON.stringify({
-          ...fees.body(),
+          ...fees.nt.body(),
           account_id: accountId,
           occurred_on: dateValue,
           description,
@@ -1251,7 +847,7 @@ newTransactionForm.addEventListener('submit', async (event) => {
     // Closed first: see the same note in the edit handler above.
     newTransactionDialog.close();
     if (pendingErrors.length) {
-      showError(`Transacción creada, pero no se pudo registrar: ${pendingErrors.join(' · ')}`);
+      showError(`Transacción creada, pero no se pudo adjuntar: ${pendingErrors.join(' · ')}`);
     } else {
       showFeedback('Transacción creada.');
     }
@@ -1259,10 +855,7 @@ newTransactionForm.addEventListener('submit', async (event) => {
     await loadEntries();
     await revealTransaction(transaction.id);
   } catch (err) {
-    // A refused "Cuotas y licencias" says for whom: "<login>: …".
-    const login = /^(\S+): /.exec(err.apiMessage ?? '')?.[1];
-    const who = fees?.has(login) ? `${personName(login)}: ` : '';
-    showError(`${who}${accountingErrorText(err)}`);
+    showError(feesErrorText(err, fees?.nt));
   } finally {
     submitButton.disabled = false;
   }
