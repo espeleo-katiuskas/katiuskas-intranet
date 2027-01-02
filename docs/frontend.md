@@ -2846,10 +2846,10 @@ it — see [Accounting](backend-internals.md#accounting)).
   and a license that is delivered, or one of a type the club does not process: nothing is left to
   do). "Socios sin pagar la cuota" does not include those whose due costs 0 €. Next to it, "Buscar
   persona" keeps the people whose name has every word typed, in any order and ignoring accents and
-  case; it works together with the filter. The line above the table counts the people of the year
-  and how many owe the due, and their licenses and how many are not processed (without a processed
-  date) and, of those the club processes, not delivered, whatever the filter. (`GET /licenses` also
-  takes `pending`, which this page does not use any more.)
+  case; it works together with the filter. The list above the table has, for each option of
+  "Mostrar", how many people of the year it keeps (a person counts once, whatever their licenses),
+  whatever is chosen or searched. (`GET /licenses` also takes `pending`, which this page does not
+  use any more.)
 - For an admin everything is done from the row (board only reads). The row of each person has first
   the buttons that are about the person: "Cuota" (not when the due is paid), which opens the dialog
   of the due, and "+ Licencia", which opens the one that adds a license (the person's licenses of
@@ -2951,18 +2951,18 @@ it — see [Accounting](backend-internals.md#accounting)).
   person has one license of the club per year and any other can only extend it, so when they already
   have one that year the list has only the types the club does not process and the ones that can
   extend it (those say "(ampliación)", "Ampliación de" is not optional and a line says why); with
-none every type is offered. The dialog also reads the person's dues (`GET /users/{login}/dues`):
+  none every type is offered. The dialog also reads the person's dues (`GET /users/{login}/dues`):
   without the annual due of the year it is not up to date with its payments and the types the club
   processes are left out, with a line that says to record the due first. Somebody on temporary leave
   every day of the year (the leaves, read with `GET /users/{login}/leaves`, may be several one after
-  the other) gets the same, with a line that says so (`on_leave` in the API). When the type is processed
-  by the club the license is paid there and then: the dialog says the price of the type for the year
-  and the ages it is for, asks for the account the money goes into, the day and, if several accept
-  licenses, the income account (the accounts are those of the payment dialog,
+  the other) gets the same, with a line that says so (`on_leave` in the API). When the type is
+  processed by the club the license is paid there and then: the dialog says the price of the type
+  for the year and the ages it is for, asks for the account the money goes into, the day and, if
+  several accept licenses, the income account (the accounts are those of the payment dialog,
   `payment-accounts.js`), and its button says "Pagar y guardar"; if the person has a processed
   license of the club that year that the chosen type can extend, "Ampliación de" offers it, and the
   price shown is the difference. For any other type it says that it is recorded as done, with no
-   price and no delivery. A license of the club is processed later (with "Gestionar"), so for those
+  price and no delivery. A license of the club is processed later (with "Gestionar"), so for those
   the dialog has no date of its own: only "Fecha del cobro". For any other type it asks "Fecha de
   tramitación", the day it was obtained (`processed_on`). The date of a license is always its
   processing date: the federation receives the request that day and the person is federated from it.

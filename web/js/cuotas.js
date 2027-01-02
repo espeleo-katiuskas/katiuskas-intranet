@@ -117,23 +117,35 @@ function matchesSearch(p) {
   return words.every((word) => name.includes(word));
 }
 
+// The people a filter keeps: one counts once, whatever the number of their licenses that match, so
+// that the number is that of the rows the filter shows. A person with no license is tried with none.
+function keptLicenses(p, keep) {
+  const candidates = p.licenses.length === 0 ? [null] : p.licenses;
+  return candidates.filter((l) => !keep || keep(p, l));
+}
+
+// How many people of the year each option of "Mostrar" has, whatever is chosen or searched.
+function renderSummary() {
+  summary.innerHTML = [...filterSelect.options]
+    .map((option) => {
+      const count = people.filter((p) => keptLicenses(p, FILTERS[option.value]).length > 0).length;
+      return `<li>${escapeHtml(option.text)}: <strong>${count}</strong></li>`;
+    })
+    .join('');
+}
+
 function render() {
   const keep = FILTERS[filterSelect.value];
   const rows = [];
   for (const p of people.filter(matchesSearch)) {
     // A person is one row, with the licenses that the filter keeps; none kept, no row.
-    const candidates = p.licenses.length === 0 ? [null] : p.licenses;
-    const kept = candidates.filter((l) => !keep || keep(p, l));
+    const kept = keptLicenses(p, keep);
     if (kept.length > 0) rows.push(rowHtml(p, kept));
   }
   body.innerHTML = rows.length
     ? rows.join('')
     : `<tr><td colspan="${isAdmin ? 8 : 7}">No hay nadie con este filtro o búsqueda.</td></tr>`;
-  const owed = people.filter(owes).length;
-  const all = people.flatMap((p) => p.licenses);
-  const unprocessed = all.filter((l) => !l.processed_on).length;
-  const undelivered = all.filter((l) => l.club_processed && !l.delivered_on).length;
-  summary.textContent = `${people.length} personas, ${owed} sin pagar la cuota. ${all.length} licencias, ${unprocessed} sin tramitar, ${undelivered} sin entregar.`;
+  renderSummary();
 }
 
 function merge(dues, list) {
