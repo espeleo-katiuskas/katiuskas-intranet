@@ -46,6 +46,30 @@
               <label for="nt-description">Descripción</label>
               <input id="nt-description" name="description" type="text" required>
             </div>
+            <div class="field span-2" data-roles="admin" id="nt-fees" hidden>
+              <label for="nt-fees-search">Cuotas y licencias</label>
+              <div id="nt-fees-people"></div>
+              <div class="fee-add">
+                <input type="text" id="nt-fees-search" list="nt-fees-options" autocomplete="off" placeholder="Añadir un socio…">
+                <datalist id="nt-fees-options"></datalist>
+                <span class="fee-year">
+                  <label for="nt-fees-year">Año</label>
+                  <input type="number" id="nt-fees-year" step="1">
+                </span>
+              </div>
+              <div class="field-grid">
+                <div class="field" id="nt-fees-dues-account-field" hidden>
+                  <label for="nt-fees-dues-account">Cuenta de las cuotas</label>
+                  <select id="nt-fees-dues-account"></select>
+                </div>
+                <div class="field" id="nt-fees-license-account-field" hidden>
+                  <label for="nt-fees-license-account">Cuenta de las licencias</label>
+                  <select id="nt-fees-license-account"></select>
+                </div>
+              </div>
+              <ul id="nt-fees-summary" class="hint"></ul>
+              <p class="hint" id="nt-fees-warning" hidden></p>
+            </div>
             <div class="field span-2">
               <div id="nt-lines" class="entry-lines"></div>
               <p class="hint">Positiva si entra en esta cuenta, negativa si sale. Al rellenar una línea aparece otra: esta cuenta recibe la suma de todas las cantidades, y cada otra cuenta, la opuesta de la suya.</p>

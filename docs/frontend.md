@@ -2507,6 +2507,21 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 - Above the table are a "Buscar en la descripción" box with a Desde/Hasta filter (the
   `limit`/`offset`/`from`/`to`/`q` query parameters of that route, applied with "Filtrar").
 
+#### "Cuotas y licencias" in a new transaction
+
+- For an admin, "+ Nueva transacción" on an `asset` account has this section (`account-fees.js`)
+  instead of the one that adds cuotas and licencias to the transaction one by one (which the other
+  accounts and "Editar" still have).
+- Each person added gets a card: "Cuota" with the amount of their age, already ticked if the due of
+  the year is not recorded, and a select with the licenses they can pay (one entered and not paid,
+  chosen already, or a new one of a type the club processes, with its price; the rules are those of
+  "+ Licencia").
+- One "Año" for all, following the date. The cuotas and licencias are summed below, with the
+  account they go to (asked only when there are several), and count in "Total en esta cuenta".
+- The lines are then optional: they are for anything else in the same transaction, such as a
+  discount (negative, against the account of the cuotas). The description is proposed from the
+  names until somebody types one. Saving is `POST /dues-and-licenses`.
+
 #### A link to one transaction
 
 - `/cuenta?id=<account>#transaccion-<transaction>` opens the page of that account with the

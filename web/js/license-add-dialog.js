@@ -92,14 +92,14 @@ function build() {
 
 // The licenses of the club of the year that the chosen type can extend: processed, of a type the
 // club processes, and not extended yet.
-function extensionCandidates(type, year) {
-  const extended = new Set(state.licenses.map((l) => l.extends_license_id).filter(Boolean));
-  return state.licenses.filter(
+export function extensionCandidates(licenses, typesById, type, year) {
+  const extended = new Set(licenses.map((l) => l.extends_license_id).filter(Boolean));
+  return licenses.filter(
     (l) =>
       l.year === year &&
       l.processed_on &&
       !extended.has(l.id) &&
-      state.typesById[l.license_type_id]?.can_process &&
+      typesById[l.license_type_id]?.can_process &&
       type?.extendable_from.includes(l.license_type_id),
   );
 }
@@ -134,11 +134,11 @@ function managedOf(year) {
 // that extend it. The chosen one stays if it is still among them.
 // Whether the temporary leaves cover every day of the year, several of them one after the other
 // included (as the API decides it: `on_leave`).
-function onLeaveAllYear(year) {
+export function onLeaveAllYear(all, year) {
   const day = 24 * 60 * 60 * 1000;
   const last = Date.UTC(year, 11, 31);
   let covered = Date.UTC(year, 0, 1); // the first day not covered yet
-  const leaves = [...state.leaves].sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const leaves = [...all].sort((a, b) => a.start_date.localeCompare(b.start_date));
   for (const leave of leaves) {
     const start = Date.parse(leave.start_date.slice(0, 10));
     if (start > covered) break;
@@ -153,12 +153,14 @@ function fillTypes() {
   const chosen = select.value;
   const year = Number(dialog.querySelector('#al-year').value);
   const managed = managedOf(year);
-  const onLeave = onLeaveAllYear(year);
+  const onLeave = onLeaveAllYear(state.leaves, year);
   const upToDate = !onLeave && (state.dueYears == null || state.dueYears.has(year));
   const types = typesForAge(year).filter(
     (t) =>
       (upToDate || !t.can_process) &&
-      (managed.length === 0 || !t.can_process || extensionCandidates(t, year).length > 0),
+      (managed.length === 0 ||
+        !t.can_process ||
+        extensionCandidates(state.licenses, state.typesById, t, year).length > 0),
   );
   select.innerHTML = types
     .map((t) => {
@@ -202,7 +204,9 @@ function refresh() {
 
   const select = dialog.querySelector('#al-extends');
   const chosen = select.value;
-  const candidates = type?.can_process ? extensionCandidates(type, year) : [];
+  const candidates = type?.can_process
+    ? extensionCandidates(state.licenses, state.typesById, type, year)
+    : [];
   // With a license of the club already, what is asked for is an extension: there is no "new" one.
   const mustExtend = type?.can_process && managedOf(year).length > 0;
   select.innerHTML =

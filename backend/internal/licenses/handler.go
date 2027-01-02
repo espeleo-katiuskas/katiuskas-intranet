@@ -65,6 +65,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.deletePrice, "admin"))
 	mux.Handle("GET /api/v1/licenses", h.authenticator.Protect(h.list, "admin", "board"))
 	mux.Handle("POST /api/v1/users/{login}/dues-with-license", h.authenticator.Protect(h.createWithDue, "admin"))
+	mux.Handle("POST /api/v1/dues-and-licenses", h.authenticator.Protect(h.collect, "admin"))
 	mux.Handle("POST /api/v1/licenses/process", h.authenticator.Protect(h.process, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/progress", h.authenticator.Protect(h.setProgress, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.setPayment, "admin"))
@@ -756,4 +757,89 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	httpapi.WriteJSON(w, http.StatusNoContent, nil)
+}
+
+// collect records the dues and licenses of several people paid at once, in one transaction.
+func (h *Handler) collect(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AccountID              int64   `json:"account_id"`
+		OccurredOn             *string `json:"occurred_on"`
+		Description            string  `json:"description"`
+		DuesIncomeAccountID    *int64  `json:"dues_income_account_id"`
+		LicenseIncomeAccountID *int64  `json:"license_income_account_id"`
+		People                 []struct {
+			Login            string   `json:"login"`
+			Year             int      `json:"year"`
+			Due              *float64 `json:"due"`
+			LicenseTypeID    *int64   `json:"license_type_id"`
+			ExtendsLicenseID *int64   `json:"extends_license_id"`
+			LicenseID        *int64   `json:"license_id"`
+		} `json:"people"`
+		Lines []struct {
+			AccountID int64   `json:"account_id"`
+			Amount    float64 `json:"amount"`
+		} `json:"lines"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	in := CollectInput{
+		AccountID: body.AccountID, Description: strings.TrimSpace(body.Description),
+		DuesIncomeAccountID: body.DuesIncomeAccountID, LicenseIncomeAccountID: body.LicenseIncomeAccountID,
+	}
+	if in.AccountID == 0 || in.Description == "" || len(body.People) == 0 {
+		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "account_id, description and people are required")
+		return
+	}
+	occurredOn, err := parseOptionalDate(body.OccurredOn)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on must be YYYY-MM-DD")
+		return
+	}
+	if occurredOn != nil {
+		in.OccurredOn = *occurredOn
+	}
+	var who []string
+	for _, p := range body.People {
+		if p.Year == 0 || (p.Due == nil && p.LicenseTypeID == nil && p.LicenseID == nil) ||
+			(p.LicenseTypeID != nil && p.LicenseID != nil) {
+			httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "each person needs a year and a due, a license_type_id or a license_id")
+			return
+		}
+		userID, err := h.users.UserIDForLogin(r.Context(), p.Login)
+		if err != nil {
+			httpapi.WriteError(w, http.StatusNotFound, "not_found", "user not found")
+			return
+		}
+		in.People = append(in.People, CollectPerson{
+			Login: p.Login, UserID: userID, Year: p.Year, Due: p.Due,
+			LicenseTypeID: p.LicenseTypeID, ExtendsLicenseID: p.ExtendsLicenseID, LicenseID: p.LicenseID,
+		})
+		who = append(who, p.Login)
+	}
+	for _, line := range body.Lines {
+		in.Lines = append(in.Lines, CollectLine{AccountID: line.AccountID, Amount: line.Amount})
+	}
+
+	transactionID, err := h.service.Collect(r.Context(), in)
+	switch {
+	case memberships.WriteDueError(w, err), writeRuleError(w, err):
+	case errors.Is(err, ErrNotActiveMember):
+		httpapi.WriteError(w, http.StatusConflict, "not_active_member", err.Error())
+	case errors.Is(err, ErrTypeNotFound):
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_license_type", err.Error())
+	case errors.Is(err, ErrOtherDetailRequired):
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_other_detail", err.Error())
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoLicenseOfTheirs):
+		httpapi.WriteError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, ErrNothingCollected):
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_amount", err.Error())
+	case err != nil:
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not record dues and licenses")
+	default:
+		httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha registrado cuotas o licencias de %s.",
+			h.actorLogin(r.Context()), strings.Join(who, ", ")))
+		httpapi.WriteJSON(w, http.StatusCreated, map[string]any{"transaction_id": transactionID})
+	}
 }

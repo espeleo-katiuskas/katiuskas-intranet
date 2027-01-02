@@ -65,24 +65,10 @@ func (s *Service) RecordDueWithLicense(ctx context.Context, in DueWithLicenseInp
 	return due, l, nil
 }
 
-// mergeTransactions moves the entries of the transaction that paid a license into the one that paid
-// the due, adding up those of the same account (an account has one entry in a transaction), points
-// the license at it and deletes the other. It has to run inside a database transaction.
+// mergeTransactions puts the payment of a license into the transaction of the due and says so in its
+// description. It has to run inside a database transaction.
 func (r *Repository) mergeTransactions(ctx context.Context, into, from int64, l License) error {
-	if _, err := r.pool.Exec(ctx, `
-		INSERT INTO transaction_entries (transaction_id, account_id, amount)
-		SELECT $1, account_id, amount FROM transaction_entries WHERE transaction_id = $2
-		ON CONFLICT (transaction_id, account_id)
-		DO UPDATE SET amount = transaction_entries.amount + EXCLUDED.amount`, into, from); err != nil {
-		return err
-	}
-	if _, err := r.pool.Exec(ctx, `UPDATE licenses SET transaction_id = $1 WHERE id = $2`, into, l.ID); err != nil {
-		return err
-	}
-	if _, err := r.pool.Exec(ctx, `DELETE FROM transaction_entries WHERE transaction_id = $1`, from); err != nil {
-		return err
-	}
-	if _, err := r.pool.Exec(ctx, `DELETE FROM transactions WHERE id = $1`, from); err != nil {
+	if err := r.absorbTransaction(ctx, into, from); err != nil {
 		return err
 	}
 	// "Cuota 2027 de Ana Ruiz" becomes "Cuota 2027 y licencia B PLUS de Ana Ruiz".

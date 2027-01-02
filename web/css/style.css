@@ -1262,6 +1262,45 @@ input[readonly] { background: var(--surface-muted); }
   }
 }
 
+/* The people of "Cuotas y licencias" in a new transaction. */
+.fee-person {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.fee-person-head,
+.fee-person-row,
+.fee-year,
+.fee-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fee-person-head {
+  justify-content: space-between;
+}
+
+.fee-person-row {
+  margin: 6px 0;
+}
+
+.field .fee-person-row input.fee-amount {
+  width: 7em;
+}
+
+.field .fee-add input[type="text"] {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.field .fee-add input[type="number"] {
+  width: 6em;
+}
+
 /* A checkbox next to its own text. Without this, .field input's
    width: 100% below makes the box stretch to the field's full width and
    sit centered above the label instead. */

@@ -310,6 +310,15 @@ Directiva).
     `account_not_asset`; 409 `due_already_recorded`, `transaction_not_for_dues`,
     `no_fee_for_age`, `no_dues_account`, `income_account_required`, `not_a_dues_account`,
     `account_has_children`
+- **POST** `/dues-and-licenses` — *Admin*. Records at once the dues and licenses of several people
+  paid together: one transaction into the `asset` account, all or nothing.
+  - body: `account_id`, `occurred_on`, `description`, `people` (`login`, `year`, and `due`,
+    `license_type_id` with `extends_license_id`, or `license_id`), `lines` (`account_id`,
+    `amount`: anything else in the same transaction), `dues_income_account_id`,
+    `license_income_account_id`
+  - returns: 201 `{transaction_id}` (null if nothing costs anything)
+  - errors: those of recording a due or a license, whose message starts with the person's `login`;
+    400 `invalid_amount`
 - **POST** `/users/{login}/dues-with-license` — *Admin*. Registers an annual due and a license of
   the club for the same year paid together, in one transaction: the whole amount into the asset
   account and out of the accounts that accept dues and licenses (one entry if it is the same one).

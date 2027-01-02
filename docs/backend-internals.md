@@ -1082,6 +1082,14 @@ transaction, the same code as the two separate routes (`RecordDuePayment` and `C
 transaction) and then moves the entries of the license's accounting transaction into the due's,
 adding up those of an account (it has one entry per transaction). So no rule is written twice.
 
+### Several people at once
+
+`POST /dues-and-licenses` (`Service.Collect`, used by a new transaction of an asset account) runs
+the same code over one database transaction for a list of people: every due first (a license needs
+it), then the licenses (new, or entered and not paid). Each makes its accounting transaction and
+`absorbTransaction` puts them all into one, moving the dues and licenses that point at them; the
+other lines of the request are added to it. A `PersonError` says whom a refusal is about.
+
 ### Processing a batch
 
 `POST /licenses/process` (admin) is how licenses are normally sent to the federation

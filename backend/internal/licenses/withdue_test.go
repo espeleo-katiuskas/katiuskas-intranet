@@ -141,3 +141,61 @@ func TestOnlyAdminRecordsADueWithALicense(t *testing.T) {
 		t.Errorf("expected 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestTheDuesAndLicensesOfSeveralPeopleAreCollectedInOneTransaction(t *testing.T) {
+	m := newMgmt(t)
+	ctx := context.Background()
+	cash, dueIncome := testutil.DuesAccounts(t, m.tx)
+	_, licenseIncome := testutil.LicenseAccounts(t, m.tx)
+	other := testutil.InsertUser(t, m.tx, "")
+	membershipsService := memberships.NewService(memberships.NewRepository(m.tx))
+	if _, err := membershipsService.Create(ctx, memberships.CreateInput{UserID: other.ID, StartDate: date("2020-01-01")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.tx.Exec(ctx, `UPDATE users SET birth_date = '1980-01-01' WHERE id = $1`, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	amount, free := 40.0, 0.0
+	kind := testutil.LicenseTypeID(t, m.tx, "A BASICA")
+	in := licenses.CollectInput{
+		AccountID: cash, OccurredOn: date("2027-01-02"), Description: "Familia",
+		DuesIncomeAccountID: &dueIncome, LicenseIncomeAccountID: &licenseIncome,
+		People: []licenses.CollectPerson{
+			{Login: m.person.Login, UserID: m.person.ID, Year: freeDueYear, Due: &amount, LicenseTypeID: &kind},
+			{Login: other.Login, UserID: other.ID, Year: freeDueYear, Due: &free, LicenseTypeID: &kind},
+		},
+		// A discount on the dues.
+		Lines: []licenses.CollectLine{{AccountID: dueIncome, Amount: -5}},
+	}
+	id, err := m.svc.Collect(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, description := entries(t, m, *id)
+	want := map[int64]float64{cash: 95, dueIncome: -35, licenseIncome: -60}
+	if fmt.Sprint(got) != fmt.Sprint(want) || description != "Familia" {
+		t.Errorf("entries %v %q, want %v", got, description, want)
+	}
+	var linked int
+	if err := m.tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM membership_dues WHERE transaction_id = $1) + (SELECT count(*) FROM licenses WHERE transaction_id = $1)`, *id).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if linked != 3 {
+		t.Errorf("expected 3 things on the transaction, got %d", linked)
+	}
+
+	// The second due is there already: nothing is recorded, and the error says whose it is.
+	in.People[0].Year, in.People[0].LicenseTypeID = freeDueYear+1, nil
+	_, err = m.svc.Collect(ctx, in)
+	var refused *licenses.PersonError
+	if !errors.As(err, &refused) || refused.Login != other.Login || !errors.Is(err, memberships.ErrDueAlreadyRecorded) {
+		t.Fatalf("expected a refusal for the second person, got %v", err)
+	}
+	var count int
+	if err := m.tx.QueryRow(ctx, `SELECT count(*) FROM membership_dues WHERE user_id = $1 AND year = $2`, m.person.ID, freeDueYear+1).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("the first due should not have been recorded")
+	}
+}

@@ -378,6 +378,8 @@ async function errorOf(response) {
       'Ha ocurrido un error inesperado.',
   );
   error.code = body?.error?.code;
+  // The API's own words, which may say more than the text of the code.
+  error.apiMessage = body?.error?.message;
   error.status = response.status;
   return error;
 }

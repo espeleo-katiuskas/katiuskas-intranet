@@ -910,6 +910,63 @@ paths:
         "409":
           description: overlapping_period — overlaps an existing membership period for this user.
 
+  /dues-and-licenses:
+    post:
+      summary: Record the dues and licenses of several people paid together
+      description: >
+        Admin-only. In one database transaction records the dues and licenses of the people and a
+        single accounting transaction with the whole amount into account_id. License prices are
+        those of the year. `lines` are anything else in the same transaction, each with what
+        account_id receives from that account (negative if it pays, as a discount on the dues).
+        Nothing is recorded if anything is refused; the error message starts with the login of the
+        person it is about. transaction_id is null when nothing costs anything.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, description, people]
+              properties:
+                account_id: { type: integer }
+                occurred_on: { type: string, format: date, nullable: true }
+                description: { type: string }
+                dues_income_account_id: { type: integer, nullable: true }
+                license_income_account_id: { type: integer, nullable: true }
+                people:
+                  type: array
+                  items:
+                    type: object
+                    required: [login, year]
+                    properties:
+                      login: { type: string }
+                      year: { type: integer }
+                      due: { type: number, nullable: true, description: "The due collected; 0 records it with no payment." }
+                      license_type_id: { type: integer, nullable: true, description: A new license. }
+                      extends_license_id: { type: integer, nullable: true }
+                      license_id: { type: integer, nullable: true, description: A license not paid yet. }
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      account_id: { type: integer }
+                      amount: { type: number }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transaction_id: { type: integer, nullable: true }
+        "400": { description: "invalid_body, missing_fields, invalid_date, invalid_amount and those of recording a due or a license." }
+        "403": { description: Not an admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Those of recording a due or a license. }
+
   /users/{login}/dues-with-license:
     post:
       summary: Record an annual due and a license paid together

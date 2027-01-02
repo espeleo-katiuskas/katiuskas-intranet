@@ -14,6 +14,7 @@ import {
   renderPickerOptions,
   resolvePickerId,
 } from './api.js';
+import { setupAccountFees } from './account-fees.js';
 import { initPage } from './layout.js';
 import {
   accountingErrorText,
@@ -109,6 +110,8 @@ async function loadCatalogs() {
       ]) {
         document.getElementById(id).innerHTML = renderPickerOptions(userEntries);
       }
+      document.getElementById('nt-fees-options').innerHTML = renderPickerOptions(userEntries);
+      fees.setEntries(userEntries);
     }
   } catch {
     showError('No se pudo cargar la lista de socios.');
@@ -509,7 +512,7 @@ const editTransactionDuesLicenses = isRealAdmin ? setupDuesAndLicensesSection('e
 // picker starts on "— Elige una cuenta —" rather than on the first
 // account, which is what lets "filled" mean something: otherwise every
 // new line would already count as filled the moment it appeared.
-function setupEntryLines(prefix, onChange) {
+function setupEntryLines(prefix, onChange, extraCents = () => 0) {
   const container = document.getElementById(`${prefix}-lines`);
   // Hidden accounts this dialog's transaction already uses (edit only).
   let keepHidden = new Set();
@@ -550,7 +553,7 @@ function setupEntryLines(prefix, onChange) {
       return row.amountText !== '' && Number.isFinite(amount)
         ? sum + Math.round(amount * 100)
         : sum;
-    }, 0);
+    }, extraCents());
     document.getElementById(`${prefix}-total`).value = formatCurrency(cents / 100);
   }
 
@@ -571,7 +574,9 @@ function setupEntryLines(prefix, onChange) {
   // the submit handler to show if they aren't usable: a half-filled line,
   // a zero amount (an entry can't be zero), no lines at all, or amounts
   // that cancel out (this account would be left with a zero entry).
-  function read() {
+  // With `optional`, there may be no line at all, and they may add up to zero: the transaction
+  // has other amounts (the cuotas and licencias).
+  function read({ optional = false } = {}) {
     const lines = [];
     for (const row of rows()) {
       if (row.amountText === '' && row.accountValue === '') continue;
@@ -589,6 +594,7 @@ function setupEntryLines(prefix, onChange) {
         'Una misma cuenta no puede aparecer en dos líneas: suma sus cantidades en una sola.',
       );
     }
+    if (optional) return lines;
     if (!lines.length)
       throw new Error('Añade al menos una línea, con su cantidad y su otra cuenta.');
     if (lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0) === 0) {
@@ -610,11 +616,39 @@ function setupEntryLines(prefix, onChange) {
   container.addEventListener('input', onEdited);
   container.addEventListener('change', onEdited);
 
-  return { setLines, read, selectedAccountIds };
+  return { setLines, read, selectedAccountIds, updateTotal };
+}
+
+// Cuotas and licencias of several people at once, in a new transaction of an asset account.
+const fees = isRealAdmin
+  ? setupAccountFees({
+      onChange: () => {
+        transactionLines.nt.updateTotal();
+        proposeDescription();
+      },
+    })
+  : null;
+const isAssetAccount = () =>
+  allAccounts.find((a) => a.id === accountId)?.effective_type === 'asset';
+
+// The description follows the people until somebody types one.
+let proposedDescription = '';
+function proposeDescription() {
+  const input = document.getElementById('nt-description');
+  if (input.value !== '' && input.value !== proposedDescription) return;
+  const names = fees?.names() ?? [];
+  proposedDescription = names.length
+    ? `Cuotas y licencias ${fees.year()}: ${names.join(', ')}`
+    : '';
+  input.value = proposedDescription;
 }
 
 const transactionLines = {
-  nt: setupEntryLines('nt', () => refreshDuesLicensesSections('nt')),
+  nt: setupEntryLines(
+    'nt',
+    () => refreshDuesLicensesSections('nt'),
+    () => fees?.totalCents() ?? 0,
+  ),
   et: setupEntryLines('et', () => refreshDuesLicensesSections('et')),
 };
 
@@ -639,7 +673,15 @@ function sectionsFor(otherAccountIds) {
 function refreshDuesLicensesSections(prefix) {
   const section = prefix === 'nt' ? newTransactionDuesLicenses : editTransactionDuesLicenses;
   if (!section) return;
-  section.setVisibility(sectionsFor(transactionLines[prefix].selectedAccountIds()));
+  // A new transaction of an asset account has "Cuotas y licencias" instead of these sections.
+  const replaced = prefix === 'nt' && isAssetAccount();
+  if (prefix === 'nt') fees.show(replaced);
+  section.setVisibility(
+    replaced
+      ? { dues: false, licenses: false }
+      : sectionsFor(transactionLines[prefix].selectedAccountIds()),
+  );
+  if (replaced) document.getElementById('nt-flags-hint').hidden = true;
 }
 
 // An account with child accounts has no entries of its own: its page lists those
@@ -1164,6 +1206,7 @@ document.getElementById('toggle-new-transaction').addEventListener('click', () =
   newTransactionDuesLicenses?.syncYears();
   transactionLines.nt.setLines([]);
   document.getElementById('nt-files-input').value = '';
+  fees?.reset();
   refreshDuesLicensesSections('nt');
   openModal(newTransactionDialog);
   document.getElementById('nt-date').focus();
@@ -1195,11 +1238,33 @@ newTransactionForm.addEventListener('submit', async (event) => {
   const submitButton = newTransactionForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
-    const lines = transactionLines.nt.read();
-    const transaction = await apiFetch('/transactions', {
-      method: 'POST',
-      body: JSON.stringify(entriesBody(dateValue, description, lines)),
-    });
+    const withFees = isAssetAccount() && fees?.count() > 0;
+    const lines = transactionLines.nt.read({ optional: withFees });
+    let transaction;
+    if (withFees) {
+      const { transaction_id } = await apiFetch('/dues-and-licenses', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...fees.body(),
+          account_id: accountId,
+          occurred_on: dateValue,
+          description,
+          lines: lines.map((line) => ({ account_id: line.accountId, amount: line.amount })),
+        }),
+      });
+      // Nothing to pay (every due is 0): recorded, with no transaction.
+      if (transaction_id == null) {
+        newTransactionDialog.close();
+        showFeedback('Cuotas apuntadas sin cobro.');
+        return;
+      }
+      transaction = { id: transaction_id };
+    } else {
+      transaction = await apiFetch('/transactions', {
+        method: 'POST',
+        body: JSON.stringify(entriesBody(dateValue, description, lines)),
+      });
+    }
     const pendingErrors = newTransactionDuesLicenses
       ? await newTransactionDuesLicenses.submitPending(transaction.id, dateValue)
       : [];
@@ -1220,7 +1285,10 @@ newTransactionForm.addEventListener('submit', async (event) => {
     await loadEntries();
     await revealTransaction(transaction.id);
   } catch (err) {
-    showError(accountingErrorText(err));
+    // A refused "Cuotas y licencias" says for whom: "<login>: …".
+    const login = /^(\S+): /.exec(err.apiMessage ?? '')?.[1];
+    const who = fees?.has(login) ? `${personName(login)}: ` : '';
+    showError(`${who}${accountingErrorText(err)}`);
   } finally {
     submitButton.disabled = false;
   }
