@@ -129,7 +129,11 @@ function renderSummary() {
   summary.innerHTML = [...filterSelect.options]
     .map((option) => {
       const count = people.filter((p) => keptLicenses(p, FILTERS[option.value]).length > 0).length;
-      return `<li>${escapeHtml(option.text)}: <strong>${count}</strong></li>`;
+      // "3 socios sin pagar la cuota", "1 socio con la cuota pagada y sin licencia"…
+      const what = option.value
+        ? option.text.replace(/^Socios /, '').replace(/^./, (c) => c.toLowerCase())
+        : 'en total';
+      return `<li><strong>${count}</strong> ${count === 1 ? 'socio' : 'socios'} ${escapeHtml(what)}</li>`;
     })
     .join('');
 }
