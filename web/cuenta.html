@@ -46,6 +46,10 @@
               <label for="nt-description">Descripción</label>
               <input id="nt-description" name="description" type="text" required>
             </div>
+            <div class="field span-2">
+              <div id="nt-lines" class="entry-lines"></div>
+              <p class="hint">Positiva si entra en esta cuenta, negativa si sale. Al rellenar una línea aparece otra: esta cuenta recibe la suma de todas las cantidades, y cada otra cuenta, la opuesta de la suya.</p>
+            </div>
             <div class="field span-2" data-roles="admin" id="nt-fees" hidden>
               <label for="nt-fees-search">Cuotas y licencias</label>
               <div id="nt-fees-people"></div>
@@ -69,10 +73,6 @@
               </div>
               <ul id="nt-fees-summary" class="hint"></ul>
               <p class="hint" id="nt-fees-warning" hidden></p>
-            </div>
-            <div class="field span-2">
-              <div id="nt-lines" class="entry-lines"></div>
-              <p class="hint">Positiva si entra en esta cuenta, negativa si sale. Al rellenar una línea aparece otra: esta cuenta recibe la suma de todas las cantidades, y cada otra cuenta, la opuesta de la suya.</p>
             </div>
             <div class="field span-2">
               <label for="nt-files-input">Ficheros <span class="optional">(tickets, facturas…)</span></label>

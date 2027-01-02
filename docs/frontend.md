@@ -2509,9 +2509,9 @@ reads everything, but the page leaves out "+ Nueva cuenta" and each row's ↑ �
 
 #### "Cuotas y licencias" in a new transaction
 
-- For an admin, "+ Nueva transacción" on an `asset` account has this section (`account-fees.js`)
-  instead of the one that adds cuotas and licencias to the transaction one by one (which the other
-  accounts and "Editar" still have).
+- For an admin, "+ Nueva transacción" on an `asset` account has this section (`account-fees.js`),
+  between the lines and "Ficheros", instead of the one that adds cuotas and licencias to the
+  transaction one by one (which the other accounts and "Editar" still have).
 - Each person added gets a card: "Cuota" with the amount of their age, already ticked if the due of
   the year is not recorded, and a select with the licenses they can pay (one entered and not paid,
   chosen already, or a new one of a type the club processes, with its price; the rules are those of
