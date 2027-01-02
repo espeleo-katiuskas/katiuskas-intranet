@@ -1067,6 +1067,13 @@ socio at some point of the license's own `Year`.
 - Only a year that never overlapped any of their membership periods is rejected
   (`ErrNotActiveMember`, HTTP 409 `not_active_member`).
 
+### A license paid with the due
+
+`POST /users/{login}/dues-with-license` (`Service.RecordDueWithLicense`) runs, in one database
+transaction, the same code as the two separate routes (`RecordDuePayment` and `Create`, over that
+transaction) and then moves the entries of the license's accounting transaction into the due's,
+adding up those of an account (it has one entry per transaction). So no rule is written twice.
+
 ### Processing a batch
 
 `POST /licenses/process` (admin) is how licenses are normally sent to the federation

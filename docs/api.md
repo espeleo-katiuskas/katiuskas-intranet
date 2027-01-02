@@ -310,6 +310,15 @@ Directiva).
     `account_not_asset`; 409 `due_already_recorded`, `transaction_not_for_dues`,
     `no_fee_for_age`, `no_dues_account`, `income_account_required`, `not_a_dues_account`,
     `account_has_children`
+- **POST** `/users/{login}/dues-with-license` — *Admin*. Registers an annual due and a license of
+  the club for the same year paid together, in one transaction: the whole amount into the asset
+  account and out of the accounts that accept dues and licenses (one entry if it is the same one).
+  With a due of 0 the transaction is the license's alone. The rules of `POST …/dues` and of
+  `POST …/licenses` apply, and nothing is recorded if either is refused.
+  - body: `year*`, `license_type_id*`, `account_id*`, `amount`, `income_account_id`,
+    `license_income_account_id`, `occurred_on`, `start_date`
+  - returns: 201 `{due, license}`
+  - errors: 400 `invalid_body`, `missing_fields`, `invalid_date` and those of both routes; 409 idem
 - **GET** `/due-fees` — *Admin or board*. The bands of the annual due: what it costs by age.
   - returns: 200 `[DueFee]`
 - **POST** `/due-fees` — *Admin*. Adds a band.

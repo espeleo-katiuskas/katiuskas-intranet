@@ -3,9 +3,12 @@
 // `POST /users/{login}/dues` with `account_id` and `amount`). The amount is proposed from the age
 // the person turns that year (`GET /users/{login}/due-fee`) and can be changed; an amount of 0, as
 // for a child, is recorded with no payment at all. For a person with no membership yet it also
-// starts one, on the day of the payment. The dialog is built the first time it is opened.
+// starts one, on the day of the payment. A license of the club for the same year can be chosen too,
+// and then both are paid in one transaction (`POST /users/{login}/dues-with-license`). The dialog
+// is built the first time it is opened.
 import { ageVerb } from './age-verb.js';
-import { apiFetch, formatCurrency, showError, showFeedback } from './api.js';
+import { apiFetch, escapeHtml, formatCurrency, showError, showFeedback } from './api.js';
+import { priceOf } from './license-add-dialog.js';
 import { initModal, openModal } from './modal.js';
 import {
   accountOptions,
@@ -17,6 +20,8 @@ import {
 const LAST_ACCOUNT_KEY = 'katiuskas:due-account';
 
 let dialog = null;
+// The licenses the open dialog offers: { id, name, price }.
+let offered = [];
 
 function build() {
   const el = document.createElement('dialog');
@@ -32,6 +37,10 @@ function build() {
         <label for="due-amount">Importe (€)</label>
         <input id="due-amount" type="number" min="0" step="0.01">
       </div>
+      <div class="field" data-license-field>
+        <label for="due-license">Licencia federativa</label>
+        <select id="due-license"></select>
+      </div>
       <div class="field" data-pay>
         <label for="due-date">Fecha del cobro</label>
         <input id="due-date" type="date">
@@ -41,10 +50,15 @@ function build() {
         <select id="due-account"></select>
       </div>
       <div class="field" data-income-field hidden>
-        <label for="due-income">Cuenta de ingresos</label>
+        <label for="due-income">Cuenta de ingresos de la cuota</label>
         <select id="due-income"></select>
       </div>
+      <div class="field" data-license-income-field hidden>
+        <label for="due-license-income">Cuenta de ingresos de la licencia</label>
+        <select id="due-license-income"></select>
+      </div>
     </div>
+    <p data-total hidden></p>
     <p class="hint" data-hint>Se anota en Contabilidad una transacción con el importe de la cuota.
       Si el cobro ya está anotado allí, regístrala desde esa transacción.</p>
     <div class="panel-actions">
@@ -53,19 +67,75 @@ function build() {
     </div>`;
   document.body.append(el);
   initModal(el);
-  el.querySelector('#due-amount').addEventListener('input', syncFree);
+  el.querySelector('#due-amount').addEventListener('input', sync);
+  el.querySelector('#due-license').addEventListener('change', sync);
   return el;
 }
 
-// An amount of 0 has nothing to collect: no date, account or income account to ask for.
-function syncFree() {
-  const raw = dialog.querySelector('#due-amount').value;
-  const free = raw !== '' && Number(raw) === 0;
+function chosenLicense() {
+  const id = Number(dialog.querySelector('#due-license').value);
+  return offered.find((l) => l.id === id) ?? null;
+}
+
+// What the dialog shows depends on what is to be collected: a due of 0 with no license has no date,
+// account or income account to ask for. `accounts` are those of loadPaymentAccounts.
+let accounts = null;
+
+function sync() {
+  const q = (selector) => dialog.querySelector(selector);
+  const raw = q('#due-amount').value;
+  const amount = Number(raw);
+  const license = chosenLicense();
+  const freeDue = raw !== '' && amount === 0;
+  const free = freeDue && !license;
   for (const field of dialog.querySelectorAll('[data-pay]')) field.hidden = free;
-  dialog.querySelector('[data-income-field]').hidden =
-    free || dialog.querySelector('#due-income').options.length < 2;
-  dialog.querySelector('[data-save]').textContent = free ? 'Apuntar sin cobro' : 'Apuntar cuota';
-  dialog.querySelector('[data-hint]').hidden = free;
+  q('[data-income-field]').hidden = freeDue || accounts.dues.length < 2;
+  q('[data-license-income-field]').hidden = !license || accounts.licenses.length < 2;
+  const total = q('[data-total]');
+  total.hidden = !license;
+  if (license) {
+    const sum = (Math.round(amount * 100) + Math.round(license.price * 100)) / 100;
+    total.innerHTML = `<strong>Total a cobrar: ${escapeHtml(formatCurrency(sum))}</strong> (cuota ${escapeHtml(formatCurrency(amount))} + licencia ${escapeHtml(formatCurrency(license.price))}).`;
+  }
+  const save = q('[data-save]');
+  if (license) save.textContent = 'Apuntar cuota y licencia';
+  else save.textContent = free ? 'Apuntar sin cobro' : 'Apuntar cuota';
+
+  let problem = '';
+  if (!free && accounts.assets.length === 0) {
+    problem = 'No hay ninguna cuenta de tipo activo en la que ingresar el cobro.';
+  } else if (!freeDue && accounts.dues.length === 0) {
+    problem =
+      'No hay ninguna cuenta de ingresos marcada para cuotas: se marca al editar la cuenta, en Contabilidad.';
+  } else if (license && accounts.licenses.length === 0) {
+    problem =
+      'No hay ninguna cuenta de ingresos marcada para licencias: se marca al editar la cuenta, en Contabilidad.';
+  }
+  save.disabled = problem !== '';
+  const hint = q('[data-hint]');
+  hint.hidden = free && !problem;
+  if (problem) hint.textContent = problem;
+  else if (license) {
+    hint.textContent =
+      'Se anota en Contabilidad una sola transacción con la cuota y la licencia. La tramitación y la entrega se anotan después.';
+  } else {
+    hint.textContent =
+      'Se anota en Contabilidad una transacción con el importe de la cuota. Si el cobro ya está anotado allí, regístrala desde esa transacción.';
+  }
+}
+
+// The licenses of the club that can be paid with the due: those with a price for the year that are
+// for the person's age (the year minus the year of birth).
+function licensesFor(types, year, birthYear) {
+  return types
+    .filter((t) => {
+      if (!t.can_process) return false;
+      if (birthYear == null) return true;
+      const age = year - birthYear;
+      return (t.min_age == null || age >= t.min_age) && (t.max_age == null || age <= t.max_age);
+    })
+    .map((t) => ({ id: t.id, name: t.name, price: priceOf(t, year) }))
+    .filter((t) => t.price > 0);
 }
 
 export async function openDueDialog({ login, who, year, onSaved }) {
@@ -75,12 +145,15 @@ export async function openDueDialog({ login, who, year, onSaved }) {
   let found;
   let fee;
   let person;
+  let types;
   try {
-    [found, fee, person] = await Promise.all([
+    [found, fee, person, types] = await Promise.all([
       loadPaymentAccounts(),
       apiFetch(`/users/${encodeURIComponent(login)}/due-fee?year=${year}`),
       // The birthday tells whether the age is reached already; the line reads without it too.
       apiFetch(`/users/${encodeURIComponent(login)}`).catch(() => null),
+      // Without them the due is recorded on its own.
+      apiFetch('/license-types').catch(() => []),
     ]);
   } catch (err) {
     showError(err.message);
@@ -99,16 +172,20 @@ export async function openDueDialog({ login, who, year, onSaved }) {
       ? `${reached} y ninguna franja de edad tiene cuota: indica el importe.`
       : `${reached}: la cuota habitual es de ${formatCurrency(fee.amount)}.`;
   dialog.querySelector('#due-date').value = new Date().toLocaleDateString('sv-SE');
-  const hint = dialog.querySelector('[data-hint]');
-  syncFree();
-  const noAccounts = found.assets.length === 0 || found.dues.length === 0;
-  save.disabled = noAccounts && Number(dialog.querySelector('#due-amount').value) !== 0;
-  if (found.dues.length === 0) {
-    hint.textContent =
-      'No hay ninguna cuenta de ingresos marcada para cuotas: se marca al editar la cuenta, en Contabilidad.';
-  } else if (found.assets.length === 0) {
-    hint.textContent = 'No hay ninguna cuenta de tipo activo en la que ingresar el cobro.';
-  }
+  accounts = found;
+  const born = Number(person?.birth_date?.slice(0, 4));
+  offered = licensesFor(types, year, born > 1900 ? born : null);
+  dialog.querySelector('#due-license').innerHTML =
+    '<option value="">Ninguna: solo la cuota</option>' +
+    offered
+      .map(
+        (l) =>
+          `<option value="${l.id}">${escapeHtml(`${l.name} (${formatCurrency(l.price)})`)}</option>`,
+      )
+      .join('');
+  dialog.querySelector('[data-license-field]').hidden = offered.length === 0;
+  dialog.querySelector('#due-license-income').innerHTML = accountOptions(found.licenses);
+  sync();
 
   save.onclick = async () => {
     const amount = Number(dialog.querySelector('#due-amount').value);
@@ -116,25 +193,41 @@ export async function openDueDialog({ login, who, year, onSaved }) {
       showError('Indica el importe de la cuota (0 si no paga).');
       return;
     }
-    const free = amount === 0;
+    const license = chosenLicense();
+    const free = amount === 0 && !license;
     const account = dialog.querySelector('#due-account').value;
     const incomeField = dialog.querySelector('[data-income-field]');
     save.disabled = true;
     try {
-      await apiFetch(`/users/${encodeURIComponent(login)}/dues`, {
-        method: 'POST',
-        body: JSON.stringify({
-          year,
-          amount,
-          account_id: free ? null : Number(account),
-          income_account_id:
-            free || incomeField.hidden ? null : Number(dialog.querySelector('#due-income').value),
-          occurred_on: free ? null : dialog.querySelector('#due-date').value || null,
-          start_date: dialog.querySelector('#due-date').value || null,
-        }),
-      });
+      const date = dialog.querySelector('#due-date').value || null;
+      const licenseIncome = dialog.querySelector('[data-license-income-field]');
+      await apiFetch(
+        `/users/${encodeURIComponent(login)}/${license ? 'dues-with-license' : 'dues'}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            year,
+            amount,
+            account_id: free ? null : Number(account),
+            income_account_id:
+              amount === 0 || incomeField.hidden
+                ? null
+                : Number(dialog.querySelector('#due-income').value),
+            occurred_on: free ? null : date,
+            start_date: date,
+            ...(license && {
+              license_type_id: license.id,
+              license_income_account_id: licenseIncome.hidden
+                ? null
+                : Number(dialog.querySelector('#due-license-income').value),
+            }),
+          }),
+        },
+      );
       rememberAccount(LAST_ACCOUNT_KEY, account);
-      showFeedback(`Cuota de ${year} apuntada.`);
+      showFeedback(
+        license ? `Cuota y licencia de ${year} apuntadas.` : `Cuota de ${year} apuntada.`,
+      );
       dialog.close();
       await onSaved?.();
     } catch (err) {

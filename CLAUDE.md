@@ -213,9 +213,10 @@ processes (`can_process`; any number of the others); another is an *extension* o
 coverage BASICA < PLUS, same age band). A
 due is one row per `(user, year)`, tied to its transaction (`allows_dues` account) and deleted with
 it, except one of an age band that costs 0 (`due_fees`), which has none; the first due of a person
-with no membership also opens the membership. A temporary leave hangs off the person and must fall
-inside one of their membership periods (checked in Go). Periods never overlap (an `EXCLUDE`
-constraint).
+with no membership also opens the membership. A due and a license of the club for that year can be
+paid in one transaction (`POST /users/{login}/dues-with-license`). A temporary leave hangs off the
+person and must fall inside one of their membership periods (checked in Go). Periods never overlap
+(an `EXCLUDE` constraint).
 
 **Distributions** (the club hands things out; `draft → open → closed → done`, deliverable in any
 state but `draft`). Units are rows per person (or per person and article with a `quantity`); `price`

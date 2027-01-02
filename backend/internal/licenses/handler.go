@@ -12,6 +12,7 @@ import (
 
 	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/auth"
 	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/httpapi"
+	"github.com/espeleo-katiuskas/katiuskas-intranet/backend/internal/memberships"
 )
 
 // UserLookup translates between a person's login and their numeric id.
@@ -63,6 +64,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.setPrice, "admin"))
 	mux.Handle("DELETE /api/v1/license-types/{id}/prices/{year}", h.authenticator.Protect(h.deletePrice, "admin"))
 	mux.Handle("GET /api/v1/licenses", h.authenticator.Protect(h.list, "admin", "board"))
+	mux.Handle("POST /api/v1/users/{login}/dues-with-license", h.authenticator.Protect(h.createWithDue, "admin"))
 	mux.Handle("POST /api/v1/licenses/process", h.authenticator.Protect(h.process, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/progress", h.authenticator.Protect(h.setProgress, "admin"))
 	mux.Handle("PUT /api/v1/licenses/{id}/payment", h.authenticator.Protect(h.setPayment, "admin"))
@@ -582,6 +584,76 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha asignado la licencia «%s» a %s (año %d).",
 		h.actorLogin(r.Context()), l.Type, login, l.Year))
 	httpapi.WriteJSON(w, http.StatusCreated, l)
+}
+
+// createWithDue records an annual due and a license of the club paid in one transaction.
+func (h *Handler) createWithDue(w http.ResponseWriter, r *http.Request) {
+	login := r.PathValue("login")
+	userID, ok := h.resolveUserLogin(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Year                   int      `json:"year"`
+		Amount                 *float64 `json:"amount"`
+		AccountID              int64    `json:"account_id"`
+		IncomeAccountID        *int64   `json:"income_account_id"`
+		LicenseTypeID          int64    `json:"license_type_id"`
+		LicenseIncomeAccountID *int64   `json:"license_income_account_id"`
+		OccurredOn             *string  `json:"occurred_on"`
+		StartDate              *string  `json:"start_date"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	if body.Year == 0 || body.LicenseTypeID == 0 || body.AccountID == 0 {
+		httpapi.WriteError(w, http.StatusBadRequest, "missing_fields", "year, license_type_id and account_id are required")
+		return
+	}
+	occurredOn, err1 := parseOptionalDate(body.OccurredOn)
+	startDate, err2 := parseOptionalDate(body.StartDate)
+	if err1 != nil || err2 != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_date", "occurred_on and start_date must be YYYY-MM-DD")
+		return
+	}
+	in := DueWithLicenseInput{
+		UserID: userID, Year: body.Year, LicenseTypeID: body.LicenseTypeID,
+		LicenseIncomeAccountID: body.LicenseIncomeAccountID,
+		Due: memberships.DuePaymentInput{
+			Amount: body.Amount, AccountID: body.AccountID, IncomeAccountID: body.IncomeAccountID,
+		},
+	}
+	if occurredOn != nil {
+		in.Due.OccurredOn = *occurredOn
+	}
+	if startDate != nil {
+		in.StartDate = *startDate
+	}
+	due, l, err := h.service.RecordDueWithLicense(r.Context(), in)
+	if memberships.WriteDueError(w, err) || writeRuleError(w, err) {
+		return
+	}
+	if errors.Is(err, ErrNotActiveMember) {
+		httpapi.WriteError(w, http.StatusConflict, "not_active_member", err.Error())
+		return
+	}
+	if errors.Is(err, ErrTypeNotFound) {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_license_type", err.Error())
+		return
+	}
+	if errors.Is(err, ErrOtherDetailRequired) {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_other_detail", err.Error())
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not record due and license")
+		return
+	}
+	due.UserLogin, l.UserLogin = login, login
+	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🆕 %s ha registrado la cuota de %d y la licencia «%s» de %s.",
+		h.actorLogin(r.Context()), due.Year, l.Type, login))
+	httpapi.WriteJSON(w, http.StatusCreated, map[string]any{"due": due, "license": l})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {

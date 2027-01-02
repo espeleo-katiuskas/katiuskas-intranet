@@ -910,6 +910,48 @@ paths:
         "409":
           description: overlapping_period — overlaps an existing membership period for this user.
 
+  /users/{login}/dues-with-license:
+    post:
+      summary: Record an annual due and a license paid together
+      description: >
+        Admin-only. Records the due of the year and a license of the club for it, with a single
+        accounting transaction: the whole amount into account_id and out of the accounts that
+        accept dues and licenses (one entry if they are the same). A due of 0 has no payment and
+        the transaction is the license's alone. Nothing is recorded if either is refused.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: login, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [year, license_type_id, account_id]
+              properties:
+                year: { type: integer }
+                license_type_id: { type: integer }
+                account_id: { type: integer }
+                amount: { type: number, nullable: true, description: What is paid for the due; the age band says when left out. }
+                income_account_id: { type: integer, nullable: true }
+                license_income_account_id: { type: integer, nullable: true }
+                occurred_on: { type: string, format: date, nullable: true }
+                start_date: { type: string, format: date, nullable: true }
+      responses:
+        "201":
+          description: Both records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  due: { type: object }
+                  license: { $ref: "#/components/schemas/License" }
+        "400": { description: "invalid_body, missing_fields, invalid_date and those of POST dues and licenses." }
+        "403": { description: Only admin. }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Those of POST dues and POST licenses." }
+
   /users/{login}/dues:
     get:
       summary: List a person's recorded membership dues ("cuotas")

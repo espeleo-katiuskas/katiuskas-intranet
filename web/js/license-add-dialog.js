@@ -106,7 +106,7 @@ function extensionCandidates(type, year) {
 
 // The price of a type for a year: the one set for it or, if none, the latest of an earlier year (a
 // price holds until the club changes it, as the API does).
-function priceOf(type, year) {
+export function priceOf(type, year) {
   const earlier = (type?.prices ?? []).filter((p) => p.year <= year);
   return earlier.length ? earlier.reduce((a, b) => (b.year > a.year ? b : a)).price : null;
 }

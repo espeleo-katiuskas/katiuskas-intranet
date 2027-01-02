@@ -2906,6 +2906,10 @@ it — see [Accounting](backend-internals.md#accounting)).
   when several accept dues. With an amount of 0 (a child) the date and accounts are hidden and the
   button says "Apuntar sin cobro": the due is recorded with no payment. With no age band for the
   person it says so and the amount has to be typed.
+- "Licencia federativa" can add to the due a license of the club for the same year ("Ninguna" by
+  default): the types with a price that year that are for the person's age. With one chosen the
+  dialog shows the total, and `POST /users/{login}/dues-with-license` records both with a single
+  transaction. A due of 0 then still asks for the date and the account, for the license.
 
 #### The dialog that adds a license (`license-add-dialog.js`)
 

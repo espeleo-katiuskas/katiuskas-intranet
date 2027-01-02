@@ -634,6 +634,23 @@ func (h *Handler) listDuesForYear(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, list)
 }
 
+// WriteDueError answers what recording a due with its payment can refuse, and reports whether err
+// was one of those; for the route of another package that records a due along with something else.
+func WriteDueError(w http.ResponseWriter, err error) bool {
+	status, code, ok := duePaymentError(err)
+	switch {
+	case ok:
+	case errors.Is(err, ErrDueAlreadyRecorded):
+		status, code = http.StatusConflict, "due_already_recorded"
+	case errors.Is(err, ErrStartDateRequired):
+		status, code = http.StatusBadRequest, "start_date_required"
+	default:
+		return false
+	}
+	httpapi.WriteError(w, status, code, err.Error())
+	return true
+}
+
 // duePaymentError maps what recording a due can refuse to the status and code of the answer.
 func duePaymentError(err error) (int, string, bool) {
 	switch {
