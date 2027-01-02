@@ -209,12 +209,14 @@ export function setupAccountFees({ onChange }) {
     return true;
   }
 
-  search.addEventListener('input', add);
+  // On "change", not on every key: a name may be the beginning of another.
+  search.addEventListener('change', add);
   // Enter in the box adds the person; it does not send the whole form.
   search.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
+    // With a name highlighted in the list, the picker chooses it after this.
     event.preventDefault();
-    if (!add() && search.value.trim()) showError('Elige un socio de la lista.');
+    add();
   });
   list.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-remove-person]');

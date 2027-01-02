@@ -51,6 +51,8 @@ function choose(value) {
   hide();
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new Event('change', { bubbles: true }));
+  // A page may empty the box on taking the choice, which would open the whole list again.
+  hide();
 }
 
 function show(input) {
