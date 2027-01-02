@@ -314,15 +314,21 @@ func TestAnExtensionCostsTheDifferenceAndFollowsTheRules(t *testing.T) {
 	if err := m.svc.Delete(context.Background(), base.ID); !errors.Is(err, licenses.ErrHasExtension) {
 		t.Errorf("expected ErrHasExtension, got %v", err)
 	}
-	// The license in force is the extension once it is processed, not before.
-	cur, _ := m.svc.CurrentByUser(context.Background(), m.person.ID)
-	if cur == nil || cur.ID != base.ID {
-		t.Errorf("expected the base license in force, got %v", cur)
+	// The license in force is the extension once it is processed, not before. Asked for the year of
+	// the licenses: CurrentByUser asks for today's.
+	inForce := func() int64 {
+		byUser, err := licenses.NewRepository(m.tx).ListForYear(context.Background(), []int64{m.person.ID}, 2026)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return byUser[m.person.ID].ID
+	}
+	if got := inForce(); got != base.ID {
+		t.Errorf("expected the base license in force, got %d", got)
 	}
 	m.processed(t, ext.ID)
-	cur, _ = m.svc.CurrentByUser(context.Background(), m.person.ID)
-	if cur == nil || cur.ID != ext.ID {
-		t.Errorf("expected the extension in force, got %v", cur)
+	if got := inForce(); got != ext.ID {
+		t.Errorf("expected the extension in force, got %d", got)
 	}
 }
 
